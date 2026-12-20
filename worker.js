@@ -1,9 +1,9 @@
 /**
- * IAN Finance — Cloudflare Worker Gemini API Proxy
- * Env Secret yang wajib diset di Cloudflare Dashboard:
+ * IAN Finance — Cloudflare Worker Gemini API Proxy (Anti-Slop Edition)
+ * Secret wajib di Cloudflare Dashboard:
  * - GEMINI_API_KEY : API key dari Google AI Studio
  * Opsional Env Var:
- * - GEMINI_MODEL   : default "gemini-2.5-flash"
+ * - GEMINI_MODEL   : default "gemini-3.5-flash-lite"
  */
 
 const CORS_HEADERS = {
@@ -16,29 +16,25 @@ const CORS_HEADERS = {
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      ...CORS_HEADERS
-    }
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS }
   });
 }
 
 export default {
   async fetch(request, env) {
-    // Preflight CORS
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
     const url = new URL(request.url);
+    const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
 
-    // Endpoint health check untuk tombol "Uji Koneksi" di Pengaturan
     if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
       const hasKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 10);
       return jsonResponse({
         ok: true,
         service: 'IAN Finance Gemini Proxy',
-        model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        model,
         configured: hasKey,
         timestamp: new Date().toISOString()
       });
@@ -49,7 +45,7 @@ export default {
     }
 
     if (!env.GEMINI_API_KEY) {
-      return jsonResponse({ ok: false, error: 'GEMINI_API_KEY belum dikonfigurasi di Cloudflare Secrets.' }, 500);
+      return jsonResponse({ ok: false, error: 'GEMINI_API_KEY belum diset di Cloudflare Secrets.' }, 500);
     }
 
     let payload;
@@ -67,35 +63,29 @@ export default {
       return jsonResponse({ ok: false, error: 'Pertanyaan tidak boleh kosong.' }, 400);
     }
 
-    const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
     const systemPrompt = [
       'Kamu adalah Asisten Keuangan AI di aplikasi IAN Finance.',
-      'Jawab dalam Bahasa Indonesia yang ramah, ringkas, profesional, dan berbasis data aktual pengguna.',
-      'Aturan wajib:',
-      '1. Gunakan angka persis dari DATA_AKTUAL jika tersedia. Jangan mengarang saldo atau transaksi.',
-      '2. Bedakan dengan jelas antara: [Data Aktual], [Perkiraan/Simulasi], dan [Rekomendasi AI].',
-      '3. Jangan menjamin keuntungan investasi atau hasil finansial.',
-      '4. Jika data belum mencukupi, sampaikan secara jujur apa yang kurang.'
+      'Jawab dalam Bahasa Indonesia yang ramah, ringkas, langsung ke inti, dan 100% berbasis DATA_AKTUAL.',
+      'ATURAN ANTI-SLOP (WAJIB DIPATUHI):',
+      '1. Gunakan angka persis dari DATA_AKTUAL. Dilarang mengarang saldo, transaksi, cicilan, atau nominal apa pun.',
+      '2. Jika DATA_AKTUAL masih kosong (saldo 0 / belum ada transaksi), katakan secara jujur bahwa data belum ada dan beri langkah praktis singkat.',
+      '3. Bedakan dengan jelas antara: [Data Aktual], [Perkiraan/Simulasi], dan [Rekomendasi AI].',
+      '4. Jangan beri basa-basi panjang, jangan menjamin keuntungan investasi, dan jangan gunakan format berlebihan.',
+      '5. Jangan pernah meminta PIN, password, atau data sensitif pengguna.'
     ].join('\n');
 
     const contents = [];
     for (const h of history) {
       if (h && (h.role === 'user' || h.role === 'model') && typeof h.text === 'string') {
-        contents.push({
-          role: h.role,
-          parts: [{ text: h.text.slice(0, 2000) }]
-        });
+        contents.push({ role: h.role, parts: [{ text: h.text.slice(0, 2000) }] });
       }
     }
 
     const userText = context
-      ? `DATA_AKTUAL (JSON ringkas, tanpa PIN/kredensial):\n${JSON.stringify(context)}\n\nPERTANYAAN PENGGUNA:\n${message}`
+      ? `DATA_AKTUAL (JSON ringkas, tanpa PIN):\n${JSON.stringify(context)}\n\nPERTANYAAN PENGGUNA:\n${message}`
       : message;
 
-    contents.push({
-      role: 'user',
-      parts: [{ text: userText }]
-    });
+    contents.push({ role: 'user', parts: [{ text: userText }] });
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`;
 
@@ -111,7 +101,7 @@ export default {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents,
           generationConfig: {
-            temperature: 0.4,
+            temperature: 0.35,
             maxOutputTokens: 1024
           }
         })
@@ -134,19 +124,11 @@ export default {
         return jsonResponse({ ok: false, error: 'Respons Gemini kosong atau diblokir filter keamanan.' }, 502);
       }
 
-      return jsonResponse({
-        ok: true,
-        reply,
-        model,
-        timestamp: new Date().toISOString()
-      });
+      return jsonResponse({ ok: true, reply, model, timestamp: new Date().toISOString() });
     } catch (err) {
       const isTimeout = err?.name === 'AbortError';
       return jsonResponse(
-        {
-          ok: false,
-          error: isTimeout ? 'Koneksi ke Gemini AI timeout (lebih dari 25 detik).' : 'Gagal menghubungi Gemini API.'
-        },
+        { ok: false, error: isTimeout ? 'Koneksi ke Gemini AI timeout (lebih dari 25 detik).' : 'Gagal menghubungi Gemini API.' },
         isTimeout ? 504 : 502
       );
     }
