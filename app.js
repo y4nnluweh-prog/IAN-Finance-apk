@@ -1099,7 +1099,7 @@
     });
   }
 
-  /* ==================== 11. LAPORAN PDF (WATERMARK + MARGIN + TABLE) ==================== */
+  /* ==================== 11. LAPORAN PDF (FULL GRID + SEPARATOR + WATERMARK) ==================== */
   function toPdfAscii(str) {
     return String(str ?? '')
       .replace(/→/g, '->')
@@ -1139,18 +1139,18 @@
     return lines;
   }
 
-  function buildStructuredPdfBlob({ title, periodLabel, summary, headers, rows }) {
+  function buildStructuredPdfBlob({ title, periodLabel, summary, headers, rows, netCashflow }) {
     const pageW = 595.28; // A4 portrait
     const pageH = 841.89;
     const marginX = 40;
     const marginTop = 42;
-    const marginBottom = 42;
-    const usableW = pageW - marginX * 2; // ~515pt
+    const marginBottom = 44;
+    const usableW = pageW - marginX * 2; // 515.28
 
-    // 6 kolom pas lebar 515pt: Tanggal, Jenis, Kategori, Akun, Catatan, Nominal
-    const colWidths = [66, 52, 86, 76, 147, 88];
+    // Total tepat = 515.28 (Tanggal, Jenis, Kategori, Akun, Catatan, Nominal)
+    const colWidths = [64, 50, 86, 76, 145.28, 94];
     const colAlign = ['left', 'left', 'left', 'left', 'left', 'right'];
-    const colMaxChars = [11, 8, 13, 12, 23, 14];
+    const colMaxChars = [11, 8, 13, 12, 23, 15];
 
     const pages = [];
     let ops = '';
@@ -1170,10 +1170,25 @@
       return s;
     };
 
+    const hLine = (x1, x2, yy, color = strokeDark, lw = 1) =>
+      `${color} RG\n${lw} w\n${x1.toFixed(2)} ${yy.toFixed(2)} m ${x2.toFixed(2)} ${yy.toFixed(2)} l S\n`;
+
     const textAt = (x, yy, txt, font = 'F1', size = 8.5, color = inkDark) =>
       `BT\n/${font} ${size} Tf\n${color} rg\n1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm\n(${escapePdfText(txt)}) Tj\nET\n`;
 
-    // Watermark kecil, banyak, sedikit numpuk & opacity rendah di latar belakang
+    const drawSeparator = (label = '') => {
+      y -= 8;
+      ops += hLine(marginX, marginX + usableW, y, strokeDark, 1.4);
+      ops += hLine(marginX, marginX + usableW, y - 3, rgb(148, 163, 184), 0.7);
+      if (label) {
+        ops += rect(marginX, y - 21, usableW, 16, rgb(240, 242, 246), strokeDark, 0.75);
+        ops += textAt(marginX + 8, y - 15.5, label, 'F2', 7.8, inkDark);
+        y -= 26;
+      } else {
+        y -= 10;
+      }
+    };
+
     const drawWatermarkLayer = () => {
       let s = 'q\n/GSWM gs\n';
       const label = 'IAN FINANCE';
@@ -1197,23 +1212,33 @@
       return s;
     };
 
+    const drawTableGridBox = (x, yy, w, h, fillRgb, lw = 0.9) => {
+      // Kotak penuh luar
+      let s = rect(x, yy, w, h, fillRgb, strokeDark, lw);
+      // Garis pembatas vertikal antar kolom
+      let cx = x;
+      for (let i = 0; i < colWidths.length - 1; i++) {
+        cx += colWidths[i];
+        s += `${strokeDark} RG\n${lw} w\n${cx.toFixed(2)} ${yy.toFixed(2)} m ${cx.toFixed(2)} ${(yy + h).toFixed(2)} l S\n`;
+      }
+      return s;
+    };
+
     const drawTableHeader = () => {
-      const hh = 23;
-      ops += rect(marginX, y - hh, usableW, hh, rgb(197, 177, 250), strokeDark, 1.1);
+      const hh = 24;
+      const topY = y - hh;
+      ops += drawTableGridBox(marginX, topY, usableW, hh, rgb(197, 177, 250), 1.15);
       let cx = marginX;
       headers.forEach((h, i) => {
         const w = colWidths[i];
         const pad = 5;
-        if (i > 0) {
-          ops += `${strokeDark} RG\n0.8 w\n${cx.toFixed(2)} ${(y - hh).toFixed(2)} m ${cx.toFixed(2)} ${y.toFixed(2)} l S\n`;
-        }
         const label = toPdfAscii(h);
         const estW = label.length * 4.4;
         const tx = colAlign[i] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
-        ops += textAt(tx, y - 15, label, 'F2', 8.5, inkDark);
+        ops += textAt(tx, topY + 8.5, label, 'F2', 8.4, inkDark);
         cx += w;
       });
-      y -= hh;
+      y = topY;
     };
 
     const startPage = () => {
@@ -1222,13 +1247,15 @@
       y = pageH - marginTop;
 
       // Header Banner
-      const bannerH = 56;
+      const bannerH = 54;
       ops += rect(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, strokeDark, null, 0);
       ops += rect(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200), strokeDark, 1.3);
-      ops += textAt(marginX + 12, y - 22, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 12.5, inkDark);
-      ops += textAt(marginX + 12, y - 38, `Periode: ${periodLabel}`, 'F1', 8.8, inkDark);
-      ops += textAt(marginX + 12, y - 50, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, inkDark);
-      y -= bannerH + 14;
+      ops += textAt(marginX + 12, y - 21, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 12.2, inkDark);
+      ops += textAt(marginX + 12, y - 36, `Periode: ${periodLabel}`, 'F1', 8.8, inkDark);
+      ops += textAt(marginX + 12, y - 48, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, inkDark);
+      y -= bannerH + 6;
+
+      drawSeparator('RINGKASAN KEUANGAN');
 
       // Summary Cards (3 kolom)
       const entries = Object.entries(summary || {});
@@ -1247,12 +1274,32 @@
         ops += textAt(x + 8, y - 15, k, 'F2', 7.8, inkDark);
         ops += textAt(x + 8, y - 31, v, 'F2', 10.2, inkDark);
       });
-      y -= cardH + 16;
+      y -= cardH + 6;
 
+      drawSeparator(`RINCIAN TRANSAKSI (${rows.length} DATA)`);
       drawTableHeader();
     };
 
-    const finishPage = () => {
+    const finishPage = (isLastPage) => {
+      if (isLastPage && typeof netCashflow === 'string') {
+        const totH = 24;
+        if (y - totH < marginBottom + 16) {
+          ops += hLine(marginX, marginX + usableW, marginBottom + 14, strokeDark, 1);
+          ops += textAt(marginX, 24, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(90, 102, 118));
+          ops += textAt(pageW - marginX - 58, 24, `Halaman ${pageNum}`, 'F2', 7.5, rgb(90, 102, 118));
+          pages.push(ops);
+          startPage();
+        }
+        const totY = y - totH;
+        ops += rect(marginX, totY, usableW, totH, rgb(255, 224, 154), strokeDark, 1.15);
+        ops += textAt(marginX + 8, totY + 8.5, 'TOTAL ARUS KAS BERSIH PERIODE INI', 'F2', 8.5, inkDark);
+        const amtText = toPdfAscii(netCashflow);
+        const estAmtW = amtText.length * 4.8;
+        ops += textAt(marginX + usableW - 8 - Math.min(estAmtW, 180), totY + 8.5, amtText, 'F2', 9.2, inkDark);
+        y = totY;
+      }
+
+      ops += hLine(marginX, marginX + usableW, marginBottom - 10, strokeDark, 1);
       ops += textAt(marginX, 24, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(90, 102, 118));
       ops += textAt(pageW - marginX - 58, 24, `Halaman ${pageNum}`, 'F2', 7.5, rgb(90, 102, 118));
       pages.push(ops);
@@ -1262,32 +1309,30 @@
 
     if (!rows.length) {
       const emptyH = 34;
-      ops += rect(marginX, y - emptyH, usableW, emptyH, rgb(255, 255, 255), strokeDark, 0.9);
+      ops += rect(marginX, y - emptyH, usableW, emptyH, rgb(255, 255, 255), strokeDark, 1);
       ops += textAt(marginX + 12, y - 21, 'Tidak ada transaksi pada periode yang dipilih.', 'F1', 9.5, inkDark);
       y -= emptyH;
     } else {
       rows.forEach((row, rIdx) => {
         const wrappedCells = headers.map((_, cIdx) => wrapPdfText(row[cIdx] ?? '-', colMaxChars[cIdx]));
         const maxLines = Math.max(...wrappedCells.map((arr) => arr.length));
-        const rowH = Math.max(21, maxLines * 11 + 8);
+        const rowH = Math.max(22, maxLines * 11.5 + 8);
 
-        if (y - rowH < marginBottom + 14) {
-          finishPage();
+        if (y - rowH < marginBottom + 36) {
+          finishPage(false);
           startPage();
         }
 
+        const rowTop = y - rowH;
         const bg = rIdx % 2 === 0 ? rgb(255, 255, 255) : rgb(240, 242, 246);
-        ops += rect(marginX, y - rowH, usableW, rowH, bg, strokeDark, 0.8);
+        ops += drawTableGridBox(marginX, rowTop, usableW, rowH, bg, 0.9);
 
         let cx = marginX;
         wrappedCells.forEach((lines, cIdx) => {
           const w = colWidths[cIdx];
           const pad = 5;
-          if (cIdx > 0) {
-            ops += `${strokeDark} RG\n0.7 w\n${cx.toFixed(2)} ${(y - rowH).toFixed(2)} m ${cx.toFixed(2)} ${y.toFixed(2)} l S\n`;
-          }
           lines.forEach((line, lIdx) => {
-            const ly = y - 13 - lIdx * 11;
+            const ly = y - 13.5 - lIdx * 11.5;
             const isAmt = cIdx === headers.length - 1;
             const isType = cIdx === 1;
             const font = isAmt || isType ? 'F2' : 'F1';
@@ -1301,11 +1346,11 @@
           cx += w;
         });
 
-        y -= rowH;
+        y = rowTop;
       });
     }
 
-    finishPage();
+    finishPage(true);
 
     const objects = [];
     const addObj = (body) => {
@@ -1408,32 +1453,21 @@
         ];
       });
 
+      const netStr = formatRp(inc - exp);
       const filename = `IAN-Finance-${from}-${to}.pdf`;
       const reportPayload = {
         title: 'Laporan Transaksi',
         periodLabel: `${formatDateID(from)} s/d ${formatDateID(to)}`,
-        summary: { 'Total Pemasukan': formatRp(inc), 'Total Pengeluaran': formatRp(exp), 'Arus Kas Bersih': formatRp(inc - exp) },
+        summary: { 'Total Pemasukan': formatRp(inc), 'Total Pengeluaran': formatRp(exp), 'Arus Kas Bersih': netStr },
         headers: ['Tanggal', 'Jenis', 'Kategori', 'Akun', 'Catatan', 'Nominal'],
         rows,
+        netCashflow: netStr,
         filename
       };
 
-      try {
-        if (PDF && typeof PDF.generatePDFReport === 'function') {
-          const result = await PDF.generatePDFReport(reportPayload);
-          if (result instanceof Blob) {
-            triggerBlobDownload(result, filename);
-            showToast('Laporan PDF terstruktur berhasil diunduh.', 'success');
-            return;
-          }
-        }
-      } catch (_) {
-        // Lanjut ke generator PDF tabel internal agar unduhan tetap jalan
-      }
-
       const pdfBlob = buildStructuredPdfBlob(reportPayload);
       triggerBlobDownload(pdfBlob, filename);
-      showToast('Laporan PDF terstruktur berhasil diunduh.', 'success');
+      showToast('Laporan PDF full-grid berhasil diunduh.', 'success');
     });
   }
 
