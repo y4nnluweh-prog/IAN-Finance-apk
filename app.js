@@ -45,9 +45,8 @@
     startNotificationScheduler();
   }
 
-  function getGreetingByJakartaTime() {
-    let hour = new Date().getHours();
-    let timeStr = '';
+  function getJakartaClockParts() {
+    const now = new Date();
     try {
       const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Asia/Jakarta',
@@ -55,26 +54,55 @@
         minute: '2-digit',
         second: '2-digit',
         hour12: false
-      }).formatToParts(new Date());
-      const hPart = parts.find((p) => p.type === 'hour')?.value;
-      const mPart = parts.find((p) => p.type === 'minute')?.value;
-      const sPart = parts.find((p) => p.type === 'second')?.value;
-      if (hPart !== undefined) hour = Number(hPart);
-      if (hPart !== undefined && mPart !== undefined && sPart !== undefined) {
-        timeStr = `${hPart}:${mPart}:${sPart} WIB`;
-      }
+      }).formatToParts(now);
+      const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? now.getHours());
+      const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? now.getMinutes());
+      const second = Number(parts.find((p) => p.type === 'second')?.value ?? now.getSeconds());
+      return { hour, minute, second };
     } catch (_) {
-      const d = new Date();
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      const ss = String(d.getSeconds()).padStart(2, '0');
-      timeStr = `${hh}:${mm}:${ss} WIB`;
+      return {
+        hour: now.getHours(),
+        minute: now.getMinutes(),
+        second: now.getSeconds()
+      };
     }
+  }
 
-    if (hour >= 4 && hour <= 10) return { greeting: 'Selamat Pagi', icon: '☀️', timeStr };
-    if (hour >= 11 && hour <= 14) return { greeting: 'Selamat Siang', icon: '🌤️', timeStr };
-    if (hour >= 15 && hour <= 17) return { greeting: 'Selamat Sore', icon: '🌇', timeStr };
-    return { greeting: 'Selamat Malam', icon: '🌙', timeStr };
+  function getGreetingByJakartaTime(clock = getJakartaClockParts()) {
+    const { hour } = clock;
+    if (hour >= 4 && hour <= 10) return { greeting: 'Selamat Pagi', icon: '☀️' };
+    if (hour >= 11 && hour <= 14) return { greeting: 'Selamat Siang', icon: '🌤️' };
+    if (hour >= 15 && hour <= 17) return { greeting: 'Selamat Sore', icon: '🌇' };
+    return { greeting: 'Selamat Malam', icon: '🌙' };
+  }
+
+  function renderAnalogClockSVG(clock = getJakartaClockParts()) {
+    const { hour, minute, second } = clock;
+    const secDeg = second * 6;
+    const minDeg = minute * 6 + second * 0.1;
+    const hourDeg = ((hour % 12) + minute / 60 + second / 3600) * 30;
+
+    const ticks = Array.from({ length: 12 }, (_, i) => {
+      const angle = i * 30;
+      const isMajor = i % 3 === 0;
+      const y1 = isMajor ? 7 : 8.5;
+      const y2 = isMajor ? 13 : 11.5;
+      return `<line x1="36" y1="${y1}" x2="36" y2="${y2}" stroke="var(--border)" stroke-width="${isMajor ? '2.4' : '1.4'}" stroke-linecap="round" transform="rotate(${angle} 36 36)" />`;
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 72 72" width="66" height="66" aria-label="Jam Analog WIB" style="display:block; overflow:visible;">
+        <circle cx="38.5" cy="39" r="31.5" fill="var(--border)" />
+        <circle cx="36" cy="36" r="31.5" fill="var(--surface)" stroke="var(--border)" stroke-width="2.6" />
+        <circle cx="36" cy="36" r="25.5" fill="var(--input-bg)" stroke="var(--border)" stroke-width="1.2" opacity="0.65" />
+        ${ticks}
+        <line x1="36" y1="36" x2="36" y2="20" stroke="var(--border)" stroke-width="3.6" stroke-linecap="round" transform="rotate(${hourDeg.toFixed(2)} 36 36)" />
+        <line x1="36" y1="36" x2="36" y2="14" stroke="var(--border)" stroke-width="2.6" stroke-linecap="round" transform="rotate(${minDeg.toFixed(2)} 36 36)" />
+        <line x1="36" y1="42" x2="36" y2="11" stroke="#D96B89" stroke-width="1.8" stroke-linecap="round" transform="rotate(${secDeg.toFixed(2)} 36 36)" />
+        <circle cx="36" cy="36" r="4.2" fill="#FFC65C" stroke="var(--border)" stroke-width="2" />
+        <circle cx="36" cy="36" r="1.5" fill="#D96B89" />
+      </svg>
+    `;
   }
 
   function stopDashboardClock() {
@@ -87,11 +115,12 @@
   function startDashboardClock() {
     stopDashboardClock();
     const updateClock = () => {
-      const { greeting, icon, timeStr } = getGreetingByJakartaTime();
+      const clock = getJakartaClockParts();
+      const { greeting, icon } = getGreetingByJakartaTime(clock);
       const greetEl = document.getElementById('dash-greeting-text');
-      const clockEl = document.getElementById('dash-live-clock');
+      const clockEl = document.getElementById('dash-analog-clock');
       if (greetEl) greetEl.textContent = `${icon} ${greeting}, Kak!`;
-      if (clockEl) clockEl.textContent = timeStr;
+      if (clockEl) clockEl.innerHTML = renderAnalogClockSVG(clock);
     };
     updateClock();
     dashboardClockTimer = setInterval(updateClock, 1000);
@@ -1060,7 +1089,8 @@
   /* ==================== 1. DASHBOARD ==================== */
   async function renderDashboard() {
     const month = getCurrentMonthISO();
-    const { greeting, icon, timeStr } = getGreetingByJakartaTime();
+    const clock = getJakartaClockParts();
+    const { greeting, icon } = getGreetingByJakartaTime(clock);
     const [accounts, transactions, categories, installments, savings, debts, vehicles] = await Promise.all([
       DB.dbGetAll('accounts'),
       DB.dbGetAll('transactions'),
@@ -1094,12 +1124,12 @@
 
     const el = document.getElementById('page-content');
     el.innerHTML = `
-      <div class="card card-mint" style="margin-bottom:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+      <div class="card card-mint" style="margin-bottom:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
         <div style="flex:1; min-width:0;">
           <div id="dash-greeting-text" style="font-size:15px; font-weight:800; line-height:1.25;">${icon} ${escHtml(greeting)}, Kak!</div>
           <div style="font-size:12px; color:var(--text-muted); margin-top:4px; line-height:1.45;">${escHtml(DASHBOARD_DESC)}</div>
         </div>
-        <span id="dash-live-clock" class="badge badge-income" style="white-space:nowrap; font-variant-numeric:tabular-nums;">${escHtml(timeStr)}</span>
+        <div id="dash-analog-clock" style="flex-shrink:0; padding:2px;">${renderAnalogClockSVG(clock)}</div>
       </div>
 
       <div style="display:flex; align-items:center; gap:10px; margin:12px 0 14px;">
