@@ -33,6 +33,7 @@
     aiChatHistory.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
 
     ensureTopbarNotifButton();
+    layoutTopbarActions();
     ensureBottomCenterScanButton();
     bindGlobalEvents();
     await initPinScreen();
@@ -42,10 +43,12 @@
 
   function ensureTopbarNotifButton() {
     if (document.getElementById('btn-notif-bell')) return;
+    const quickTx = document.getElementById('btn-quick-tx');
     const topbarRight =
       document.querySelector('.topbar-actions') ||
       document.querySelector('.topbar .actions') ||
-      document.getElementById('btn-quick-tx')?.parentElement;
+      quickTx?.parentElement ||
+      document.querySelector('.topbar');
     if (!topbarRight) return;
 
     const btn = document.createElement('button');
@@ -53,48 +56,122 @@
     btn.id = 'btn-notif-bell';
     btn.className = 'btn btn-sm';
     btn.title = 'Notifikasi Keuangan';
-    btn.style.position = 'relative';
-    btn.style.display = 'inline-flex';
-    btn.style.alignItems = 'center';
-    btn.style.gap = '4px';
-    btn.innerHTML = `🔔 <span id="notif-badge" class="hidden" style="min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#D96B89;color:#fff;font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">0</span>`;
+    btn.innerHTML = `🔔 <span id="notif-badge" class="hidden">0</span>`;
 
-    const quickTx = document.getElementById('btn-quick-tx');
-    if (quickTx) topbarRight.insertBefore(btn, quickTx);
-    else topbarRight.appendChild(btn);
+    if (quickTx && quickTx.parentElement === topbarRight) {
+      topbarRight.insertBefore(btn, quickTx);
+    } else {
+      topbarRight.appendChild(btn);
+    }
+  }
+
+  function layoutTopbarActions() {
+    const topbar = document.querySelector('.topbar');
+    const titleEl = document.getElementById('page-title');
+    const themeBtn = document.getElementById('btn-toggle-theme');
+    const notifBtn = document.getElementById('btn-notif-bell');
+    const quickTxBtn = document.getElementById('btn-quick-tx');
+
+    if (topbar) {
+      topbar.style.display = 'flex';
+      topbar.style.alignItems = 'center';
+      topbar.style.justifyContent = 'space-between';
+      topbar.style.gap = '8px';
+      topbar.style.flexWrap = 'nowrap';
+    }
+    if (titleEl) {
+      titleEl.style.whiteSpace = 'nowrap';
+      titleEl.style.overflow = 'hidden';
+      titleEl.style.textOverflow = 'ellipsis';
+      titleEl.style.fontSize = 'clamp(14px, 4vw, 18px)';
+      titleEl.style.margin = '0';
+      titleEl.style.flex = '1 1 auto';
+      titleEl.style.minWidth = '0';
+    }
+
+    const group =
+      document.querySelector('.topbar-actions') ||
+      document.querySelector('.topbar .actions') ||
+      quickTxBtn?.parentElement;
+
+    if (group) {
+      group.style.display = 'inline-flex';
+      group.style.alignItems = 'center';
+      group.style.justifyContent = 'flex-end';
+      group.style.gap = '6px';
+      group.style.flexWrap = 'nowrap';
+      group.style.flexShrink = '0';
+
+      [themeBtn, notifBtn, quickTxBtn].forEach((b) => {
+        if (!b) return;
+        if (b.parentElement !== group) group.appendChild(b);
+        b.style.whiteSpace = 'nowrap';
+        b.style.flexShrink = '0';
+        b.style.height = '34px';
+        b.style.padding = '0 10px';
+        b.style.fontSize = '12px';
+        b.style.borderRadius = '999px';
+        b.style.display = 'inline-flex';
+        b.style.alignItems = 'center';
+        b.style.justifyContent = 'center';
+        b.style.gap = '4px';
+      });
+    }
+
+    const badge = document.getElementById('notif-badge');
+    if (badge) {
+      badge.style.minWidth = '16px';
+      badge.style.height = '16px';
+      badge.style.padding = '0 4px';
+      badge.style.borderRadius = '999px';
+      badge.style.background = '#D96B89';
+      badge.style.color = '#fff';
+      badge.style.fontSize = '10px';
+      badge.style.fontWeight = '800';
+      badge.style.lineHeight = '16px';
+      badge.style.textAlign = 'center';
+    }
   }
 
   function ensureBottomCenterScanButton() {
-    if (document.getElementById('btn-scan-receipt')) return;
-    const bottomNav = document.getElementById('bottom-nav') || document.querySelector('.bottom-nav');
+    const pageContent = document.getElementById('page-content');
+    if (pageContent) pageContent.style.paddingBottom = '88px';
+
+    if (document.getElementById('ian-scan-dock')) return;
+
+    const dock = document.createElement('div');
+    dock.id = 'ian-scan-dock';
+    dock.style.position = 'fixed';
+    dock.style.left = '50%';
+    dock.style.bottom = 'calc(14px + env(safe-area-inset-bottom, 0px))';
+    dock.style.transform = 'translateX(-50%)';
+    dock.style.zIndex = '980';
+    dock.style.display = 'inline-flex';
+    dock.style.alignItems = 'center';
+    dock.style.gap = '6px';
+    dock.style.padding = '5px';
+    dock.style.borderRadius = '999px';
+    dock.style.border = '2px solid var(--border)';
+    dock.style.background = 'var(--surface)';
+    dock.style.boxShadow = '0 4px 0 var(--border)';
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'btn-scan-receipt';
     btn.className = 'btn btn-primary';
     btn.title = 'Scan Struk Belanja';
-    btn.innerHTML = `📷 <span>Scan</span>`;
+    btn.style.borderRadius = '999px';
+    btn.style.padding = '8px 16px';
+    btn.style.fontSize = '12.5px';
+    btn.style.fontWeight = '800';
+    btn.style.whiteSpace = 'nowrap';
+    btn.style.display = 'inline-flex';
+    btn.style.alignItems = 'center';
+    btn.style.gap = '6px';
+    btn.innerHTML = `📷 <span>Scan Struk</span>`;
 
-    if (bottomNav && bottomNav.children.length > 0) {
-      btn.style.borderRadius = '16px';
-      btn.style.padding = '8px 12px';
-      btn.style.fontWeight = '800';
-      btn.style.display = 'inline-flex';
-      btn.style.alignItems = 'center';
-      btn.style.gap = '5px';
-      const mid = Math.floor(bottomNav.children.length / 2);
-      bottomNav.insertBefore(btn, bottomNav.children[mid]);
-    } else {
-      btn.style.position = 'fixed';
-      btn.style.left = '50%';
-      btn.style.bottom = '18px';
-      btn.style.transform = 'translateX(-50%)';
-      btn.style.zIndex = '950';
-      btn.style.borderRadius = '999px';
-      btn.style.padding = '12px 18px';
-      btn.style.boxShadow = '0 6px 0 var(--border)';
-      document.body.appendChild(btn);
-    }
+    dock.appendChild(btn);
+    document.body.appendChild(dock);
   }
 
   function resetIdleTimer() {
@@ -118,7 +195,6 @@
     const text = String(rawText || '');
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    // Cari total / grand total dulu
     const totalLine = lines.find((l) => /(total|grand\s*total|bayar|tunai|tagihan|subtotal)/i.test(l));
     const extractRupiahNums = (s) => {
       const matches = [...s.matchAll(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})/gi)];
@@ -137,7 +213,6 @@
       if (allNums.length) amount = Math.max(...allNums);
     }
 
-    // Tanggal DD/MM/YYYY atau YYYY-MM-DD
     let date = getTodayISO();
     const dmy = text.match(/\b(\d{2})[\/\-](\d{2})[\/\-](\d{4})\b/);
     if (dmy) {
@@ -240,7 +315,7 @@
       let parsed = await tryOcrReceiptWithAI(dataUrl);
       if (!parsed) {
         const fallbackText = prompt(
-          'OCR otomatis tidak mendeteksi nominal. Tempel/ketik teks atau total struk (contoh: TOTAL 45000):',
+          'OCR otomatis tidak mendeteksi nominal. Ketik total/teks struk (contoh: TOTAL 45000):',
           ''
         );
         if (fallbackText) {
@@ -278,7 +353,7 @@
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
         <button type="button" class="btn btn-primary" id="btn-capture-scan">📸 Scan & Input Otomatis</button>
         <label class="btn btn-sm" style="cursor:pointer;">
-          🖼️ Foto Struk
+          🖼️ Kamera / Galeri
           <input type="file" id="inp-scan-file" accept="image/*" capture="environment" hidden />
         </label>
         <button type="button" class="btn btn-sm" id="btn-close-scan">Tutup</button>
@@ -288,11 +363,10 @@
     const video = document.getElementById('scan-video');
     const statusEl = document.getElementById('scan-status');
 
-    const closeScan = () => {
+    document.getElementById('btn-close-scan')?.addEventListener('click', () => {
       stopCameraStream();
       closeModal();
-    };
-    document.getElementById('btn-close-scan')?.addEventListener('click', closeScan);
+    });
 
     document.getElementById('inp-scan-file')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
@@ -328,10 +402,10 @@
         }
         if (statusEl) statusEl.textContent = 'Kamera aktif. Arahkan ke struk lalu tekan Scan & Input Otomatis.';
       } catch (_) {
-        if (statusEl) statusEl.textContent = 'Kamera tidak dapat dibuka otomatis. Gunakan tombol Foto Struk.';
+        if (statusEl) statusEl.textContent = 'Kamera live diblokir browser. Tekan Kamera / Galeri untuk foto struk.';
       }
     } else if (statusEl) {
-      statusEl.textContent = 'Perangkat tidak mendukung kamera langsung. Gunakan Foto Struk.';
+      statusEl.textContent = 'Kamera live tidak tersedia. Tekan Kamera / Galeri untuk foto struk.';
     }
   }
 
@@ -693,6 +767,7 @@
   function unlockApp() {
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
+    layoutTopbarActions();
     resetIdleTimer();
     navigate(currentPage);
     refreshNotifications(false).catch(() => {});
@@ -714,7 +789,7 @@
       btn.addEventListener('click', () => navigate(btn.dataset.page));
     });
 
-    document.getElementById('btn-toggle-theme').addEventListener('click', async () => {
+    document.getElementById('btn-toggle-theme')?.addEventListener('click', async () => {
       const cur = document.documentElement.getAttribute('data-theme');
       const next = cur === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
@@ -722,10 +797,18 @@
       if (currentPage === 'dashboard') renderDashboard();
     });
 
-    document.getElementById('btn-lock-now').addEventListener('click', lockApp);
-    document.getElementById('btn-quick-tx').addEventListener('click', () => openTransactionModal());
-    document.getElementById('btn-notif-bell')?.addEventListener('click', () => openNotificationModal());
-    document.getElementById('btn-scan-receipt')?.addEventListener('click', () => openReceiptScannerModal());
+    document.getElementById('btn-lock-now')?.addEventListener('click', lockApp);
+    document.getElementById('btn-quick-tx')?.addEventListener('click', () => openTransactionModal());
+
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-notif-bell')) {
+        openNotificationModal();
+        return;
+      }
+      if (e.target.closest('#btn-scan-receipt')) {
+        openReceiptScannerModal();
+      }
+    });
 
     const sidebar = document.querySelector('.sidebar');
     const drawerBackdrop = document.getElementById('drawer-backdrop');
@@ -870,6 +953,7 @@
       settings: 'Pengaturan'
     };
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
+    layoutTopbarActions();
 
     switch (page) {
       case 'dashboard': await renderDashboard(); break;
