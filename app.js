@@ -174,6 +174,57 @@
     document.getElementById('modal-body').innerHTML = '';
   }
 
+  /* ==================== MOTION HELPERS ==================== */
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function animateCount(el, target) {
+    if (!el) return;
+    if (prefersReducedMotion()) {
+      el.textContent = formatRp(target);
+      return;
+    }
+    const duration = 520;
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = formatRp(Math.round(target * eased));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  function triggerSuccessFeedback(withConfetti = false) {
+    if (prefersReducedMotion()) return;
+    const chk = document.createElement('div');
+    chk.className = 'success-check-pop';
+    chk.textContent = '✓';
+    document.body.appendChild(chk);
+    setTimeout(() => chk.remove(), 680);
+
+    document.querySelectorAll('.brand-logo').forEach((img) => {
+      img.classList.remove('mascot-jump');
+      void img.offsetWidth;
+      img.classList.add('mascot-jump');
+    });
+
+    if (withConfetti) {
+      const colors = ['#FFC65C', '#D96B89', '#A879E8', '#4EAA78', '#56A8D8'];
+      for (let i = 0; i < 16; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'confetti-dot';
+        dot.style.left = `${40 + Math.random() * 20}%`;
+        dot.style.top = '38%';
+        dot.style.background = colors[i % colors.length];
+        dot.style.setProperty('--dx', `${(Math.random() - 0.5) * 220}px`);
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 950);
+      }
+    }
+  }
+
   function destroyCharts() {
     chartInstances.forEach((c) => c.destroy());
     chartInstances = [];
@@ -303,9 +354,15 @@
       </div>
     `;
 
+    const statVals = el.querySelectorAll('.stat-value');
+    if (statVals[0]) animateCount(statVals[0], totalSaldo);
+    if (statVals[1]) animateCount(statVals[1], incMonth);
+    if (statVals[2]) animateCount(statVals[2], expMonth);
+    if (statVals[3]) animateCount(statVals[3], incMonth - expMonth);
+    if (statVals[4]) animateCount(statVals[4], totalTabungan);
+
     document.getElementById('dash-see-tx').addEventListener('click', () => navigate('transactions'));
 
-    // Render charts if Chart.js loaded
     if (window.Chart) {
       const months = [];
       const incSeries = [];
@@ -332,11 +389,15 @@
           data: {
             labels: months,
             datasets: [
-              { label: 'Pemasukan', data: incSeries, backgroundColor: '#4EAA78', borderColor: '#292929', borderWidth: 1.5 },
-              { label: 'Pengeluaran', data: expSeries, backgroundColor: '#F08080', borderColor: '#292929', borderWidth: 1.5 }
+              { label: 'Pemasukan', data: incSeries, backgroundColor: '#4EAA78', borderColor: '#071316', borderWidth: 1.5 },
+              { label: 'Pengeluaran', data: expSeries, backgroundColor: '#D96B89', borderColor: '#071316', borderWidth: 1.5 }
             ]
           },
-          options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+          options: {
+            responsive: true,
+            animation: { duration: prefersReducedMotion() ? 0 : 650 },
+            plugins: { legend: { position: 'bottom' } }
+          }
         }));
       }
 
@@ -350,12 +411,16 @@
             labels: dLabels.length ? dLabels : ['Belum ada pengeluaran'],
             datasets: [{
               data: dData.length ? dData : [1],
-              backgroundColor: ['#FFD6E0', '#FFF0B3', '#DCD4FF', '#CDE8FF', '#C8E6C9', '#F5B45B'],
-              borderColor: '#292929',
+              backgroundColor: ['#D96B89', '#FFC65C', '#A879E8', '#56A8D8', '#4EAA78', '#F5B45B'],
+              borderColor: '#071316',
               borderWidth: 1.5
             }]
           },
-          options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+          options: {
+            responsive: true,
+            animation: { duration: prefersReducedMotion() ? 0 : 700 },
+            plugins: { legend: { position: 'bottom' } }
+          }
         }));
       }
     }
@@ -439,7 +504,6 @@
         showToast('Akun sumber dan tujuan tidak boleh sama.', 'error'); return;
       }
 
-      // Revert efek saldo lama jika edit
       if (isEdit) await applyTxBalanceEffect(editTx, true);
 
       const tx = {
@@ -456,6 +520,7 @@
       await DB.dbPut('transactions', tx);
       await applyTxBalanceEffect(tx, false);
       closeModal();
+      triggerSuccessFeedback(tx.type === 'income');
       showToast(isEdit ? 'Transaksi diperbarui.' : 'Transaksi berhasil dicatat!', 'success');
       navigate(currentPage);
     });
@@ -656,6 +721,7 @@
       it.remainingAmount = Math.max(0, toIntRupiah(it.remainingAmount) - pay);
       it.status = it.remainingAmount === 0 ? 'paid' : 'active';
       await DB.dbPut('installments', it);
+      triggerSuccessFeedback(it.status === 'paid');
       showToast(`Pembayaran ${formatRp(pay)} tercatat.`, 'success');
       renderInstallments();
     }));
@@ -775,6 +841,7 @@
       if (!val) return;
       g.currentAmount = toIntRupiah(g.currentAmount) + toIntRupiah(val);
       await DB.dbPut('savings_goals', g);
+      triggerSuccessFeedback(g.currentAmount >= g.targetAmount);
       renderSavings();
     }));
     document.querySelectorAll('[data-del-sav]').forEach((b) => b.addEventListener('click', async () => {
@@ -834,6 +901,7 @@
       if (!d) return;
       d.remainingAmount = 0; d.status = 'paid';
       await DB.dbPut('debts', d);
+      triggerSuccessFeedback(true);
       renderDebts();
     }));
     document.querySelectorAll('[data-del-debt]').forEach((b) => b.addEventListener('click', async () => {
