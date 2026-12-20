@@ -47,6 +47,7 @@
     ensureTopbarNotifButton();
     layoutTopbarActions();
     renameSettingsNavToProfile();
+    await syncSidebarProfileDock();
     ensureBottomCenterScanButton();
     bindGlobalEvents();
     await initPinScreen();
@@ -74,6 +75,65 @@
     const merged = { ...DEFAULT_PROFILE, ...profile };
     await DB.dbPut('meta', { key: 'user_profile_v1', value: merged });
     return merged;
+  }
+
+  function getProfileInitials(name) {
+    return (name || 'IF').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || 'IF';
+  }
+
+  async function syncSidebarProfileDock() {
+    const sidebar = document.querySelector('.sidebar');
+    const profileBtn = sidebar?.querySelector('button[data-page="settings"]');
+    if (!sidebar || !profileBtn) return;
+
+    const lockBtn =
+      document.getElementById('btn-lock-now') ||
+      [...sidebar.querySelectorAll('button')].find((b) => /kunci\s*aplikasi/i.test(b.textContent || ''));
+
+    let anchor = document.getElementById('sidebar-profile-anchor');
+    if (!anchor) {
+      anchor = document.createElement('div');
+      anchor.id = 'sidebar-profile-anchor';
+      anchor.style.display = 'flex';
+      anchor.style.flexDirection = 'column';
+      anchor.style.gap = '8px';
+      anchor.style.marginTop = 'auto';
+      anchor.style.paddingTop = '10px';
+      anchor.style.marginBottom = '8px';
+
+      if (lockBtn && lockBtn.parentElement) {
+        lockBtn.parentElement.insertBefore(anchor, lockBtn);
+      } else {
+        sidebar.appendChild(anchor);
+      }
+    }
+
+    if (profileBtn.parentElement !== anchor) {
+      anchor.appendChild(profileBtn);
+    }
+
+    const profile = await getUserProfile();
+    const initials = getProfileInitials(profile.name);
+    const active = currentPage === 'settings';
+
+    profileBtn.style.display = 'flex';
+    profileBtn.style.alignItems = 'center';
+    profileBtn.style.gap = '10px';
+    profileBtn.style.width = '100%';
+    profileBtn.style.padding = '8px 12px';
+    profileBtn.style.borderRadius = '14px';
+    profileBtn.style.border = '2px solid var(--border)';
+    profileBtn.style.boxShadow = active ? '0 3px 0 var(--border)' : '0 2px 0 var(--border)';
+    profileBtn.style.background = active ? 'var(--lavender)' : 'var(--surface)';
+    profileBtn.style.color = active ? 'var(--pastel-ink)' : 'var(--text)';
+    profileBtn.style.fontWeight = '800';
+    profileBtn.style.textAlign = 'left';
+
+    const avatarMarkup = profile.avatarDataUrl
+      ? `<img src="${profile.avatarDataUrl}" alt="Foto Profil" style="width:24px; height:24px; border-radius:999px; object-fit:cover; border:1.8px solid var(--border); flex-shrink:0; display:block;" />`
+      : `<span style="width:24px; height:24px; border-radius:999px; background:var(--mint); color:var(--pastel-ink); border:1.8px solid var(--border); flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:800;">${escHtml(initials)}</span>`;
+
+    profileBtn.innerHTML = `${avatarMarkup}<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Profil</span>`;
   }
 
   function readImageAsCompressedDataUrl(file, maxSize = 360, quality = 0.82) {
@@ -962,6 +1022,7 @@
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
     renameSettingsNavToProfile();
+    syncSidebarProfileDock();
     ensureBottomCenterScanButton();
     syncScanDockVisibility();
     resetIdleTimer();
@@ -980,7 +1041,7 @@
       document.addEventListener(ev, resetIdleTimer, { passive: true })
     );
 
-    document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((btn) => {
+    document.querySelectorAll('#sidebar-nav button, #sidebar-profile-anchor button, #bottom-nav button').forEach((btn) => {
       if (btn.id === 'btn-scan-receipt') return;
       btn.addEventListener('click', () => navigate(btn.dataset.page));
     });
@@ -1008,6 +1069,11 @@
       const dockBtn = e.target.closest('[data-dock-page]');
       if (dockBtn?.dataset.dockPage) {
         navigate(dockBtn.dataset.dockPage);
+        return;
+      }
+      const sideProfileBtn = e.target.closest('#sidebar-profile-anchor button[data-page]');
+      if (sideProfileBtn?.dataset.page) {
+        navigate(sideProfileBtn.dataset.page);
       }
     });
 
@@ -1016,6 +1082,7 @@
     const openDrawer = () => {
       sidebar?.classList.add('drawer-open');
       drawerBackdrop?.classList.remove('hidden');
+      syncSidebarProfileDock();
       syncScanDockVisibility();
     };
     const closeDrawer = () => {
@@ -1025,7 +1092,7 @@
     };
     document.getElementById('btn-menu-drawer')?.addEventListener('click', openDrawer);
     drawerBackdrop?.addEventListener('click', closeDrawer);
-    document.querySelectorAll('#sidebar-nav button').forEach((btn) => {
+    document.querySelectorAll('#sidebar-nav button, #sidebar-profile-anchor button').forEach((btn) => {
       btn.addEventListener('click', closeDrawer);
     });
 
@@ -1147,7 +1214,7 @@
     destroyCharts();
     if (page !== 'dashboard') stopDashboardClock();
 
-    document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((b) => {
+    document.querySelectorAll('#sidebar-nav button, #sidebar-profile-anchor button, #bottom-nav button').forEach((b) => {
       if (b.id === 'btn-scan-receipt') return;
       b.classList.toggle('active', b.dataset.page === page);
     });
@@ -1169,6 +1236,7 @@
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
     layoutTopbarActions();
     renameSettingsNavToProfile();
+    await syncSidebarProfileDock();
     ensureBottomCenterScanButton();
     syncScanDockVisibility();
 
@@ -2408,7 +2476,7 @@
       DB.dbGetAll('transactions')
     ]);
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
-    const initials = (profile.name || 'IF').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || 'IF';
+    const initials = getProfileInitials(profile.name);
 
     document.getElementById('page-content').innerHTML = `
       <div class="card card-lavender" style="margin-bottom:14px;">
@@ -2489,6 +2557,7 @@
         pendingAvatar = await readImageAsCompressedDataUrl(file);
         const current = await getUserProfile();
         await saveUserProfile({ ...current, avatarDataUrl: pendingAvatar });
+        await syncSidebarProfileDock();
         showToast('Foto profil diperbarui!', 'success');
         renderSettings();
       } catch (err) {
@@ -2500,6 +2569,7 @@
       const current = await getUserProfile();
       await saveUserProfile({ ...current, avatarDataUrl: '' });
       pendingAvatar = '';
+      await syncSidebarProfileDock();
       showToast('Foto profil dihapus.', 'success');
       renderSettings();
     });
@@ -2516,6 +2586,7 @@
         bio: String(fd.get('bio') || '').trim(),
         avatarDataUrl: pendingAvatar
       });
+      await syncSidebarProfileDock();
       showToast('Profil berhasil disimpan!', 'success');
       renderSettings();
     });
