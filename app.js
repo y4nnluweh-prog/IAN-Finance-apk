@@ -16,6 +16,9 @@
   let cachedNotifications = [];
   let notifSchedule = null;
 
+  let scanStream = null;
+  let scanBusy = false;
+
   /* ==================== INIT & THEME ==================== */
   async function init() {
     await DB.openDB();
@@ -30,6 +33,7 @@
     aiChatHistory.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
 
     ensureTopbarNotifButton();
+    ensureBottomCenterScanButton();
     bindGlobalEvents();
     await initPinScreen();
     await refreshNotifications(false);
@@ -60,6 +64,39 @@
     else topbarRight.appendChild(btn);
   }
 
+  function ensureBottomCenterScanButton() {
+    if (document.getElementById('btn-scan-receipt')) return;
+    const bottomNav = document.getElementById('bottom-nav') || document.querySelector('.bottom-nav');
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btn-scan-receipt';
+    btn.className = 'btn btn-primary';
+    btn.title = 'Scan Struk Belanja';
+    btn.innerHTML = `📷 <span>Scan</span>`;
+
+    if (bottomNav && bottomNav.children.length > 0) {
+      btn.style.borderRadius = '16px';
+      btn.style.padding = '8px 12px';
+      btn.style.fontWeight = '800';
+      btn.style.display = 'inline-flex';
+      btn.style.alignItems = 'center';
+      btn.style.gap = '5px';
+      const mid = Math.floor(bottomNav.children.length / 2);
+      bottomNav.insertBefore(btn, bottomNav.children[mid]);
+    } else {
+      btn.style.position = 'fixed';
+      btn.style.left = '50%';
+      btn.style.bottom = '18px';
+      btn.style.transform = 'translateX(-50%)';
+      btn.style.zIndex = '950';
+      btn.style.borderRadius = '999px';
+      btn.style.padding = '12px 18px';
+      btn.style.boxShadow = '0 6px 0 var(--border)';
+      document.body.appendChild(btn);
+    }
+  }
+
   function resetIdleTimer() {
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -69,10 +106,239 @@
     }, 5 * 60 * 1000);
   }
 
+  /* ==================== SCAN STRUK AUTO-INPUT ==================== */
+  function stopCameraStream() {
+    if (scanStream) {
+      scanStream.getTracks().forEach((t) => t.stop());
+      scanStream = null;
+    }
+  }
+
+  function parseReceiptTextToTx(rawText) {
+    const text = String(rawText || '');
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+
+    // Cari total / grand total dulu
+    const totalLine = lines.find((l) => /(total|grand\s*total|bayar|tunai|tagihan|subtotal)/i.test(l));
+    const extractRupiahNums = (s) => {
+      const matches = [...s.matchAll(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})/gi)];
+      return matches
+        .map((m) => toIntRupiah(m[1].replace(/[.,](?=\d{3}\b)/g, '')))
+        .filter((n) => n >= 500 && n <= 200000000);
+    };
+
+    let amount = 0;
+    if (totalLine) {
+      const nums = extractRupiahNums(totalLine);
+      if (nums.length) amount = Math.max(...nums);
+    }
+    if (!amount) {
+      const allNums = extractRupiahNums(text);
+      if (allNums.length) amount = Math.max(...allNums);
+    }
+
+    // Tanggal DD/MM/YYYY atau YYYY-MM-DD
+    let date = getTodayISO();
+    const dmy = text.match(/\b(\d{2})[\/\-](\d{2})[\/\-](\d{4})\b/);
+    if (dmy) {
+      date = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    } else {
+      const ymd = text.match(/\b(\d{4})[\/\-](\d{2})[\/\-](\d{2})\b/);
+      if (ymd) date = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    }
+
+    const merchant = (lines[0] || 'Struk Belanja').slice(0, 48);
+    return { amount, date, note: `Scan: ${merchant}` };
+  }
+
+  async function tryOcrReceiptWithAI(dataUrl) {
+    if (!AI || typeof AI.getAIEndpoint !== 'function') return null;
+    const endpoint = await AI.getAIEndpoint();
+    if (!endpoint) return null;
+
+    const base64 = dataUrl.split(',')[1] || '';
+    if (!base64) return null;
+
+    const prompt =
+      'Baca struk belanja ini. Kembalikan HANYA JSON valid tanpa markdown: ' +
+      '{"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Belanja / Makanan"}';
+
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt,
+          imageBase64: base64,
+          mimeType: 'image/jpeg'
+        })
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      const raw = String(data?.reply || data?.text || data?.response || '');
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) return null;
+      const parsed = JSON.parse(jsonMatch[0]);
+      const amount = toIntRupiah(parsed.total);
+      if (amount <= 0) return null;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || '')) ? parsed.date : getTodayISO();
+      const note = `Scan: ${String(parsed.merchant || 'Struk Belanja').slice(0, 48)}`;
+      return { amount, date, note, categoryHint: String(parsed.category || '') };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function saveScannedTransaction({ amount, date, note, categoryHint = '' }) {
+    const [accounts, categories] = await Promise.all([
+      DB.dbGetAll('accounts'),
+      DB.dbGetAll('categories')
+    ]);
+    const defaultAcc = accounts[0];
+    if (!defaultAcc) {
+      showToast('Belum ada akun/dompet untuk mencatat transaksi.', 'error');
+      return false;
+    }
+
+    const expCats = categories.filter((c) => c.type === 'expense');
+    const matchedCat =
+      expCats.find((c) => categoryHint && c.name.toLowerCase().includes(categoryHint.toLowerCase())) ||
+      expCats.find((c) => /belanja|makanan|kebutuhan|lainnya/i.test(c.name)) ||
+      expCats[0] ||
+      null;
+
+    const tx = {
+      id: uid('tx'),
+      type: 'expense',
+      date: date || getTodayISO(),
+      amount: toIntRupiah(amount),
+      categoryId: matchedCat?.id || null,
+      accountId: defaultAcc.id,
+      toAccountId: null,
+      note: String(note || 'Scan Struk Belanja').trim(),
+      createdAt: new Date().toISOString()
+    };
+
+    await DB.dbPut('transactions', tx);
+    await applyTxBalanceEffect(tx, false);
+    await refreshNotifications(false);
+    triggerSuccessFeedback(false);
+    showToast(`Struk terinput otomatis: ${formatRp(tx.amount)}`, 'success');
+    if (currentPage === 'dashboard' || currentPage === 'transactions') {
+      navigate(currentPage);
+    }
+    return true;
+  }
+
+  async function processReceiptImageDataUrl(dataUrl) {
+    if (scanBusy) return;
+    scanBusy = true;
+    const statusEl = document.getElementById('scan-status');
+    if (statusEl) statusEl.textContent = 'Memindai struk & menginput otomatis...';
+
+    try {
+      let parsed = await tryOcrReceiptWithAI(dataUrl);
+      if (!parsed) {
+        const fallbackText = prompt(
+          'OCR otomatis tidak mendeteksi nominal. Tempel/ketik teks atau total struk (contoh: TOTAL 45000):',
+          ''
+        );
+        if (fallbackText) {
+          parsed = parseReceiptTextToTx(fallbackText);
+        }
+      }
+
+      if (!parsed || toIntRupiah(parsed.amount) <= 0) {
+        const manual = prompt('Masukkan nominal total struk (Rp):', '');
+        const amt = toIntRupiah(manual);
+        if (amt <= 0) {
+          if (statusEl) statusEl.textContent = 'Scan dibatalkan (nominal belum valid).';
+          return;
+        }
+        parsed = { amount: amt, date: getTodayISO(), note: 'Scan Struk Belanja' };
+      }
+
+      stopCameraStream();
+      closeModal();
+      await saveScannedTransaction(parsed);
+    } finally {
+      scanBusy = false;
+    }
+  }
+
+  async function openReceiptScannerModal() {
+    stopCameraStream();
+    openModal(`
+      <h3 style="margin:0 0 8px;">Scan Struk Belanja (Auto-Input)</h3>
+      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Membuka kamera...</div>
+      <div style="position:relative; border:2px solid var(--border); border-radius:14px; overflow:hidden; background:#111; margin-bottom:10px;">
+        <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:300px; object-fit:cover; display:block;"></video>
+        <canvas id="scan-canvas" class="hidden"></canvas>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
+        <button type="button" class="btn btn-primary" id="btn-capture-scan">📸 Scan & Input Otomatis</button>
+        <label class="btn btn-sm" style="cursor:pointer;">
+          🖼️ Foto Struk
+          <input type="file" id="inp-scan-file" accept="image/*" capture="environment" hidden />
+        </label>
+        <button type="button" class="btn btn-sm" id="btn-close-scan">Tutup</button>
+      </div>
+    `);
+
+    const video = document.getElementById('scan-video');
+    const statusEl = document.getElementById('scan-status');
+
+    const closeScan = () => {
+      stopCameraStream();
+      closeModal();
+    };
+    document.getElementById('btn-close-scan')?.addEventListener('click', closeScan);
+
+    document.getElementById('inp-scan-file')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => processReceiptImageDataUrl(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('btn-capture-scan')?.addEventListener('click', async () => {
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        document.getElementById('inp-scan-file')?.click();
+        return;
+      }
+      const canvas = document.getElementById('scan-canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      await processReceiptImageDataUrl(dataUrl);
+    });
+
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        if (video) {
+          video.srcObject = scanStream;
+          await video.play().catch(() => {});
+        }
+        if (statusEl) statusEl.textContent = 'Kamera aktif. Arahkan ke struk lalu tekan Scan & Input Otomatis.';
+      } catch (_) {
+        if (statusEl) statusEl.textContent = 'Kamera tidak dapat dibuka otomatis. Gunakan tombol Foto Struk.';
+      }
+    } else if (statusEl) {
+      statusEl.textContent = 'Perangkat tidak mendukung kamera langsung. Gunakan Foto Struk.';
+    }
+  }
+
   /* ==================== NOTIFIKASI & RANDOM SCHEDULER ==================== */
   function generateRandomTimeSlot() {
-    const startMin = 8 * 60;       // 08:00
-    const endMin = 21 * 60 + 30;   // 21:30
+    const startMin = 8 * 60;
+    const endMin = 21 * 60 + 30;
     const pick = startMin + Math.floor(Math.random() * (endMin - startMin + 1));
     const hh = String(Math.floor(pick / 60)).padStart(2, '0');
     const mm = String(pick % 60).padStart(2, '0');
@@ -225,9 +491,7 @@
           return true;
         }
       }
-    } catch (_) {
-      // Fallback ke Notification constructor
-    }
+    } catch (_) {}
 
     try {
       new Notification(title, { body, tag });
@@ -244,11 +508,8 @@
     }
     if (Notification.permission === 'granted') return 'granted';
     const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
-      showToast('Izin notifikasi HP aktif!', 'success');
-    } else {
-      showToast('Izin notifikasi HP ditolak atau belum diaktifkan.', 'warn');
-    }
+    if (perm === 'granted') showToast('Izin notifikasi HP aktif!', 'success');
+    else showToast('Izin notifikasi HP ditolak atau belum diaktifkan.', 'warn');
     return perm;
   }
 
@@ -375,6 +636,7 @@
   }
 
   function lockApp() {
+    stopCameraStream();
     initPinScreen();
   }
 
@@ -448,6 +710,7 @@
     );
 
     document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((btn) => {
+      if (btn.id === 'btn-scan-receipt') return;
       btn.addEventListener('click', () => navigate(btn.dataset.page));
     });
 
@@ -462,6 +725,7 @@
     document.getElementById('btn-lock-now').addEventListener('click', lockApp);
     document.getElementById('btn-quick-tx').addEventListener('click', () => openTransactionModal());
     document.getElementById('btn-notif-bell')?.addEventListener('click', () => openNotificationModal());
+    document.getElementById('btn-scan-receipt')?.addEventListener('click', () => openReceiptScannerModal());
 
     const sidebar = document.querySelector('.sidebar');
     const drawerBackdrop = document.getElementById('drawer-backdrop');
@@ -480,7 +744,10 @@
     });
 
     document.getElementById('modal-backdrop').addEventListener('click', (e) => {
-      if (e.target.id === 'modal-backdrop') closeModal();
+      if (e.target.id === 'modal-backdrop') {
+        stopCameraStream();
+        closeModal();
+      }
     });
   }
 
@@ -489,6 +756,7 @@
     document.getElementById('modal-backdrop').classList.remove('hidden');
   }
   function closeModal() {
+    stopCameraStream();
     document.getElementById('modal-backdrop').classList.add('hidden');
     document.getElementById('modal-body').innerHTML = '';
   }
@@ -583,6 +851,7 @@
     destroyCharts();
 
     document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((b) => {
+      if (b.id === 'btn-scan-receipt') return;
       b.classList.toggle('active', b.dataset.page === page);
     });
 
