@@ -36,7 +36,7 @@
       if (!document.getElementById('app').classList.contains('hidden')) {
         lockApp();
       }
-    }, 5 * 60 * 1000); // Auto-lock 5 menit tidak aktif
+    }, 5 * 60 * 1000);
   }
 
   /* ==================== PIN SECURITY ==================== */
@@ -174,7 +174,16 @@
     document.getElementById('modal-body').innerHTML = '';
   }
 
-  /* ==================== MOTION HELPERS ==================== */
+  /* ==================== TEXT & MOTION HELPERS ==================== */
+  function sanitizeAIText(raw) {
+    return String(raw || '')
+      .replace(/\*\*/g, '')
+      .replace(/^\s*\*\s+/gm, '• ')
+      .replace(/\*/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
   function prefersReducedMotion() {
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
@@ -211,7 +220,7 @@
     });
 
     if (withConfetti) {
-      const colors = ['#FFC65C', '#D96B89', '#A879E8', '#4EAA78', '#56A8D8'];
+      const colors = ['#FFC65C', '#F5A6BE', '#C5B1FA', '#A5E5C8', '#A5D4F7'];
       for (let i = 0; i < 16; i++) {
         const dot = document.createElement('span');
         dot.className = 'confetti-dot';
@@ -364,6 +373,11 @@
     document.getElementById('dash-see-tx').addEventListener('click', () => navigate('transactions'));
 
     if (window.Chart) {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const borderCol = isDark ? '#354153' : '#292929';
+      const tickCol = isDark ? '#F0F2F6' : '#292929';
+      const gridCol = isDark ? 'rgba(240, 242, 246, 0.16)' : 'rgba(41, 41, 41, 0.12)';
+
       const months = [];
       const incSeries = [];
       const expSeries = [];
@@ -389,14 +403,18 @@
           data: {
             labels: months,
             datasets: [
-              { label: 'Pemasukan', data: incSeries, backgroundColor: '#4EAA78', borderColor: '#071316', borderWidth: 1.5 },
-              { label: 'Pengeluaran', data: expSeries, backgroundColor: '#D96B89', borderColor: '#071316', borderWidth: 1.5 }
+              { label: 'Pemasukan', data: incSeries, backgroundColor: isDark ? '#A5E5C8' : '#4EAA78', borderColor: borderCol, borderWidth: 1.5 },
+              { label: 'Pengeluaran', data: expSeries, backgroundColor: isDark ? '#F5A6BE' : '#D96B89', borderColor: borderCol, borderWidth: 1.5 }
             ]
           },
           options: {
             responsive: true,
             animation: { duration: prefersReducedMotion() ? 0 : 650 },
-            plugins: { legend: { position: 'bottom' } }
+            scales: {
+              x: { ticks: { color: tickCol }, grid: { color: gridCol } },
+              y: { ticks: { color: tickCol }, grid: { color: gridCol } }
+            },
+            plugins: { legend: { position: 'bottom', labels: { color: tickCol } } }
           }
         }));
       }
@@ -411,15 +429,17 @@
             labels: dLabels.length ? dLabels : ['Belum ada pengeluaran'],
             datasets: [{
               data: dData.length ? dData : [1],
-              backgroundColor: ['#D96B89', '#FFC65C', '#A879E8', '#56A8D8', '#4EAA78', '#F5B45B'],
-              borderColor: '#071316',
+              backgroundColor: isDark
+                ? ['#F5A6BE', '#FFE09A', '#C5B1FA', '#A5D4F7', '#A5E5C8', '#FFBCA5']
+                : ['#D96B89', '#FFC65C', '#A879E8', '#56A8D8', '#4EAA78', '#F5B45B'],
+              borderColor: borderCol,
               borderWidth: 1.5
             }]
           },
           options: {
             responsive: true,
             animation: { duration: prefersReducedMotion() ? 0 : 700 },
-            plugins: { legend: { position: 'bottom' } }
+            plugins: { legend: { position: 'bottom', labels: { color: tickCol } } }
           }
         }));
       }
@@ -501,8 +521,7 @@
       const toAccountId = fd.get('toAccountId');
       if (amount <= 0) { showToast('Nominal harus lebih dari 0.', 'error'); return; }
       if (type === 'transfer' && accountId === toAccountId) {
-        showToast('Akun sumber dan tujuan tidak boleh sama.', 'error'); return;
-      }
+        showToast('Akun sumber dan tujuan tidak boleh sama.', 'error'); return; }
 
       if (isEdit) await applyTxBalanceEffect(editTx, true);
 
@@ -999,7 +1018,7 @@
         </div>
         <div class="chat-box" id="ai-chat-box"></div>
         <form id="ai-form" style="display:flex; gap:8px;">
-          <input id="ai-input" placeholder="Tanyakan tentang keuangan Anda..." style="flex:1; padding:10px; border:2px solid var(--border); border-radius:12px; font-family:inherit;" />
+          <input id="ai-input" placeholder="Tanyakan tentang keuangan Anda..." style="flex:1; padding:10px; border:2px solid var(--border); border-radius:12px; font-family:inherit; background:var(--input-bg); color:var(--text);" />
           <button type="submit" class="btn btn-primary" id="ai-send">Kirim</button>
         </form>
       </div>
@@ -1011,7 +1030,10 @@
         box.innerHTML = `<div class="empty-state">Mulai percakapan dengan Asisten Gemini AI. Pertanyaan akan dianalisis berdasarkan data aktual di perangkat Anda (tanpa PIN).</div>`;
         return;
       }
-      box.innerHTML = aiChatHistory.map((m) => `<div class="chat-msg ${m.role}">${escHtml(m.text)}</div>`).join('');
+      box.innerHTML = aiChatHistory.map((m) => {
+        const displayText = m.role === 'model' ? sanitizeAIText(m.text) : m.text;
+        return `<div class="chat-msg ${m.role}">${escHtml(displayText)}</div>`;
+      }).join('');
       box.scrollTop = box.scrollHeight;
     };
     drawChat();
@@ -1028,11 +1050,12 @@
 
       try {
         const res = await AI.askAI(clean, aiChatHistory.slice(0, -1));
-        const modelMsg = { id: uid('ai'), role: 'model', text: res.reply, createdAt: new Date().toISOString() };
+        const cleanReply = sanitizeAIText(res.reply);
+        const modelMsg = { id: uid('ai'), role: 'model', text: cleanReply, createdAt: new Date().toISOString() };
         aiChatHistory.push(modelMsg);
         await DB.dbPut('ai_history', modelMsg);
       } catch (err) {
-        const errMsg = { id: uid('ai'), role: 'model', text: `⚠️ ${err.message}`, createdAt: new Date().toISOString() };
+        const errMsg = { id: uid('ai'), role: 'model', text: `⚠️ ${sanitizeAIText(err.message)}`, createdAt: new Date().toISOString() };
         aiChatHistory.push(errMsg);
         showToast(err.message, 'error');
       } finally {
@@ -1057,6 +1080,59 @@
   }
 
   /* ==================== 11. LAPORAN PDF ==================== */
+  function escapePdfText(str) {
+    return String(str || '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)');
+  }
+
+  function buildSimplePdfBlob(lines) {
+    const pageLines = lines.slice(0, 48);
+    let stream = 'BT\n/F1 10 Tf\n40 760 Td\n14 TL\n';
+    pageLines.forEach((line, idx) => {
+      const fontSize = idx === 0 ? 14 : 10;
+      stream += `/${idx === 0 ? 'F2' : 'F1'} ${fontSize} Tf\n(${escapePdfText(line)}) Tj\nT*\n`;
+    });
+    stream += 'ET';
+
+    const objects = [
+      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
+      '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+      `6 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`
+    ];
+
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    objects.forEach((obj) => {
+      offsets.push(pdf.length);
+      pdf += obj;
+    });
+    const xrefStart = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objects.length; i++) {
+      pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+    }
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+    return new Blob([pdf], { type: 'application/pdf' });
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
   async function renderReports() {
     document.getElementById('page-content').innerHTML = `
       <div class="card">
@@ -1071,7 +1147,13 @@
     document.getElementById('pdf-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const from = fd.get('from'); const to = fd.get('to');
+      const from = String(fd.get('from') || '');
+      const to = String(fd.get('to') || '');
+      if (from && to && from > to) {
+        showToast('Tanggal awal tidak boleh melebihi tanggal akhir.', 'error');
+        return;
+      }
+
       const [txs, cats] = await Promise.all([DB.dbGetAll('transactions'), DB.dbGetAll('categories')]);
       const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
       const filtered = txs.filter((t) => t.date >= from && t.date <= to).sort((a, b) => a.date.localeCompare(b.date));
@@ -1080,16 +1162,50 @@
       const rows = filtered.map((t) => {
         if (t.type === 'income') inc += toIntRupiah(t.amount);
         if (t.type === 'expense') exp += toIntRupiah(t.amount);
-        return [formatDateID(t.date), t.type === 'income' ? 'Masuk' : t.type === 'expense' ? 'Keluar' : 'Transfer', catMap[t.categoryId] || 'Transfer', t.note || '-', formatRp(t.amount)];
+        return [
+          formatDateID(t.date),
+          t.type === 'income' ? 'Masuk' : t.type === 'expense' ? 'Keluar' : 'Transfer',
+          catMap[t.categoryId] || 'Transfer',
+          t.note || '-',
+          formatRp(t.amount)
+        ];
       });
-      PDF.generatePDFReport({
+
+      const filename = `IAN-Finance-${from}-${to}.pdf`;
+      const reportPayload = {
         title: 'Laporan Transaksi',
         periodLabel: `${formatDateID(from)} s/d ${formatDateID(to)}`,
         summary: { 'Total Pemasukan': formatRp(inc), 'Total Pengeluaran': formatRp(exp), 'Arus Kas Bersih': formatRp(inc - exp) },
         headers: ['Tanggal', 'Jenis', 'Kategori', 'Catatan', 'Nominal'],
         rows,
-        filename: `IAN-Finance-${from}-${to}.pdf`
-      });
+        filename
+      };
+
+      try {
+        if (PDF && typeof PDF.generatePDFReport === 'function') {
+          const result = await PDF.generatePDFReport(reportPayload);
+          if (result instanceof Blob) {
+            triggerBlobDownload(result, filename);
+          }
+          showToast('Laporan PDF berhasil diproses.', 'success');
+          return;
+        }
+      } catch (_) {
+        // Lanjut ke fallback PDF internal agar unduhan tetap jalan
+      }
+
+      const lines = [
+        'IAN FINANCE - LAPORAN TRANSAKSI',
+        `Periode: ${formatDateID(from)} s/d ${formatDateID(to)}`,
+        `Total Pemasukan: ${formatRp(inc)}`,
+        `Total Pengeluaran: ${formatRp(exp)}`,
+        `Arus Kas Bersih: ${formatRp(inc - exp)}`,
+        '------------------------------------------------------------',
+        ...rows.map((r) => `${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} | ${r[4]}`)
+      ];
+      const pdfBlob = buildSimplePdfBlob(lines);
+      triggerBlobDownload(pdfBlob, filename);
+      showToast('Laporan PDF berhasil diunduh.', 'success');
     });
   }
 
