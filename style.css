@@ -555,3 +555,56 @@ table.data-table th { background: var(--surface-alt); font-weight: 800; }
     animation: none !important;
   }
 }
+/* Fix ukuran logo agar pas sebagai ikon/logo */
+.brand-logo {
+  width: 40px !important;
+  height: 40px !important;
+  max-width: 40px !important;
+  max-height: 40px !important;
+  border-radius: 10px !important;
+  border: 2px solid var(--border) !important;
+  object-fit: cover !important;
+  background: var(--mint) !important;
+  flex-shrink: 0 !important;
+  display: block !important;
+}
+
+/* Hamburger & Navigation Drawer */
+.hamburger-btn {
+  display: none;
+  font-size: 16px;
+  padding: 5px 9px;
+  line-height: 1;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 45;
+  backdrop-filter: blur(2px);
+  transition: opacity 0.25s ease;
+}
+
+@media (max-width: 768px) {
+  .hamburger-btn {
+    display: inline-flex;
+  }
+
+  .sidebar {
+    display: flex !important;
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 264px;
+    z-index: 50;
+    transform: translateX(-105%);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.18);
+  }
+
+  .sidebar.drawer-open {
+    transform: translateX(0);
+  }
+}
