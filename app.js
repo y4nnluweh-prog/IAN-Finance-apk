@@ -41,6 +41,28 @@
     startNotificationScheduler();
   }
 
+  function getGreetingByJakartaTime() {
+    let hour = new Date().getHours();
+    let timeStr = '';
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      const hPart = parts.find((p) => p.type === 'hour')?.value;
+      const mPart = parts.find((p) => p.type === 'minute')?.value;
+      if (hPart !== undefined) hour = Number(hPart);
+      if (hPart !== undefined && mPart !== undefined) timeStr = `${hPart}:${mPart} WIB`;
+    } catch (_) {}
+
+    if (hour >= 4 && hour <= 10) return { greeting: 'Selamat Pagi', icon: '☀️', timeStr };
+    if (hour >= 11 && hour <= 14) return { greeting: 'Selamat Siang', icon: '🌤️', timeStr };
+    if (hour >= 15 && hour <= 17) return { greeting: 'Selamat Sore', icon: '🌇', timeStr };
+    return { greeting: 'Selamat Malam', icon: '🌙', timeStr };
+  }
+
   function ensureTopbarNotifButton() {
     if (document.getElementById('btn-notif-bell')) return;
     const quickTx = document.getElementById('btn-quick-tx');
@@ -76,14 +98,14 @@
       topbar.style.display = 'flex';
       topbar.style.alignItems = 'center';
       topbar.style.justifyContent = 'space-between';
-      topbar.style.gap = '8px';
+      topbar.style.gap = '6px';
       topbar.style.flexWrap = 'nowrap';
     }
     if (titleEl) {
       titleEl.style.whiteSpace = 'nowrap';
       titleEl.style.overflow = 'hidden';
       titleEl.style.textOverflow = 'ellipsis';
-      titleEl.style.fontSize = 'clamp(14px, 4vw, 18px)';
+      titleEl.style.fontSize = 'clamp(13px, 3.6vw, 17px)';
       titleEl.style.margin = '0';
       titleEl.style.flex = '1 1 auto';
       titleEl.style.minWidth = '0';
@@ -98,7 +120,7 @@
       group.style.display = 'inline-flex';
       group.style.alignItems = 'center';
       group.style.justifyContent = 'flex-end';
-      group.style.gap = '6px';
+      group.style.gap = '5px';
       group.style.flexWrap = 'nowrap';
       group.style.flexShrink = '0';
 
@@ -107,9 +129,9 @@
         if (b.parentElement !== group) group.appendChild(b);
         b.style.whiteSpace = 'nowrap';
         b.style.flexShrink = '0';
-        b.style.height = '34px';
-        b.style.padding = '0 10px';
-        b.style.fontSize = '12px';
+        b.style.height = '32px';
+        b.style.padding = b.id === 'btn-quick-tx' ? '0 10px' : '0 8px';
+        b.style.fontSize = '11.5px';
         b.style.borderRadius = '999px';
         b.style.display = 'inline-flex';
         b.style.alignItems = 'center';
@@ -148,7 +170,7 @@
     dock.style.left = '50%';
     dock.style.bottom = 'calc(14px + env(safe-area-inset-bottom, 0px))';
     dock.style.transform = 'translateX(-50%)';
-    dock.style.zIndex = '980';
+    dock.style.zIndex = '940';
     dock.style.display = 'none';
     dock.style.alignItems = 'center';
     dock.style.gap = '6px';
@@ -183,11 +205,13 @@
     if (!dock) return;
     const appEl = document.getElementById('app');
     const pinEl = document.getElementById('pin-screen');
+    const modalEl = document.getElementById('modal-backdrop');
     const isUnlocked =
       Boolean(appEl) &&
       !appEl.classList.contains('hidden') &&
       (!pinEl || pinEl.classList.contains('hidden'));
-    const show = isUnlocked && currentPage === 'dashboard';
+    const isModalOpen = Boolean(modalEl) && !modalEl.classList.contains('hidden');
+    const show = isUnlocked && !isModalOpen && currentPage === 'dashboard';
     dock.style.display = show ? 'inline-flex' : 'none';
   }
 
@@ -360,7 +384,7 @@
 
   async function openReceiptScannerModal() {
     const appEl = document.getElementById('app');
-    if (!appEl || appEl.classList.contains('hidden')) return;
+    if (!appEl || appEl.classList.contains('hidden') || currentPage !== 'dashboard') return;
 
     stopCameraStream();
     openModal(`
@@ -859,11 +883,13 @@
   function openModal(html) {
     document.getElementById('modal-body').innerHTML = html;
     document.getElementById('modal-backdrop').classList.remove('hidden');
+    syncScanDockVisibility();
   }
   function closeModal() {
     stopCameraStream();
     document.getElementById('modal-backdrop').classList.add('hidden');
     document.getElementById('modal-body').innerHTML = '';
+    syncScanDockVisibility();
   }
 
   /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
@@ -997,6 +1023,7 @@
   /* ==================== 1. DASHBOARD ==================== */
   async function renderDashboard() {
     const month = getCurrentMonthISO();
+    const { greeting, icon, timeStr } = getGreetingByJakartaTime();
     const [accounts, transactions, categories, installments, savings, debts, vehicles] = await Promise.all([
       DB.dbGetAll('accounts'),
       DB.dbGetAll('transactions'),
@@ -1030,6 +1057,20 @@
 
     const el = document.getElementById('page-content');
     el.innerHTML = `
+      <div class="card card-mint" style="margin-bottom:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <div style="font-size:15px; font-weight:800; line-height:1.25;">${icon} ${escHtml(greeting)}, Rizky!</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Ringkasan keuanganmu • ${formatDateID(getTodayISO())}</div>
+        </div>
+        ${timeStr ? `<span class="badge badge-income" style="white-space:nowrap;">${escHtml(timeStr)}</span>` : ''}
+      </div>
+
+      <div style="display:flex; align-items:center; gap:10px; margin:12px 0 14px;">
+        <div style="height:2.5px; flex:1; background:var(--border); border-radius:999px;"></div>
+        <span style="font-size:11px; font-weight:800; padding:3px 10px; border:2px solid var(--border); border-radius:999px; background:var(--surface); box-shadow:0 2px 0 var(--border); white-space:nowrap;">RINGKASAN UTAMA</span>
+        <div style="height:2.5px; flex:1; background:var(--border); border-radius:999px;"></div>
+      </div>
+
       <div class="stats-grid">
         <div class="card card-mint"><div class="stat-label">Total Saldo</div><div class="stat-value">${formatRp(totalSaldo)}</div></div>
         <div class="card card-sky"><div class="stat-label">Pemasukan Bulan Ini</div><div class="stat-value">${formatRp(incMonth)}</div></div>
