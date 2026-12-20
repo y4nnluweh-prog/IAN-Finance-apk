@@ -13,11 +13,15 @@
   let chartInstances = [];
   let idleTimer = null;
   let notifPollTimer = null;
+  let dashboardClockTimer = null;
   let cachedNotifications = [];
   let notifSchedule = null;
 
   let scanStream = null;
   let scanBusy = false;
+
+  const DASHBOARD_DESC =
+    'IAN Finance adalah aplikasi keuangan digital untuk mencatat transaksi, mengelola anggaran, memantau pengeluaran, dan menganalisis kondisi keuangan dengan bantuan AI secara praktis, aman, dan modern.';
 
   /* ==================== INIT & THEME ==================== */
   async function init() {
@@ -49,18 +53,48 @@
         timeZone: 'Asia/Jakarta',
         hour: '2-digit',
         minute: '2-digit',
+        second: '2-digit',
         hour12: false
       }).formatToParts(new Date());
       const hPart = parts.find((p) => p.type === 'hour')?.value;
       const mPart = parts.find((p) => p.type === 'minute')?.value;
+      const sPart = parts.find((p) => p.type === 'second')?.value;
       if (hPart !== undefined) hour = Number(hPart);
-      if (hPart !== undefined && mPart !== undefined) timeStr = `${hPart}:${mPart} WIB`;
-    } catch (_) {}
+      if (hPart !== undefined && mPart !== undefined && sPart !== undefined) {
+        timeStr = `${hPart}:${mPart}:${sPart} WIB`;
+      }
+    } catch (_) {
+      const d = new Date();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      timeStr = `${hh}:${mm}:${ss} WIB`;
+    }
 
     if (hour >= 4 && hour <= 10) return { greeting: 'Selamat Pagi', icon: '☀️', timeStr };
     if (hour >= 11 && hour <= 14) return { greeting: 'Selamat Siang', icon: '🌤️', timeStr };
     if (hour >= 15 && hour <= 17) return { greeting: 'Selamat Sore', icon: '🌇', timeStr };
     return { greeting: 'Selamat Malam', icon: '🌙', timeStr };
+  }
+
+  function stopDashboardClock() {
+    if (dashboardClockTimer) {
+      clearInterval(dashboardClockTimer);
+      dashboardClockTimer = null;
+    }
+  }
+
+  function startDashboardClock() {
+    stopDashboardClock();
+    const updateClock = () => {
+      const { greeting, icon, timeStr } = getGreetingByJakartaTime();
+      const greetEl = document.getElementById('dash-greeting-text');
+      const clockEl = document.getElementById('dash-live-clock');
+      if (greetEl) greetEl.textContent = `${icon} ${greeting}, Kak!`;
+      if (clockEl) clockEl.textContent = timeStr;
+    };
+    updateClock();
+    dashboardClockTimer = setInterval(updateClock, 1000);
   }
 
   function ensureTopbarNotifButton() {
@@ -751,11 +785,13 @@
     updatePinDots();
     document.getElementById('pin-screen').classList.remove('hidden');
     document.getElementById('app').classList.add('hidden');
+    stopDashboardClock();
     syncScanDockVisibility();
   }
 
   function lockApp() {
     stopCameraStream();
+    stopDashboardClock();
     initPinScreen();
   }
 
@@ -980,6 +1016,7 @@
   async function navigate(page) {
     currentPage = page;
     destroyCharts();
+    if (page !== 'dashboard') stopDashboardClock();
 
     document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((b) => {
       if (b.id === 'btn-scan-receipt') return;
@@ -1057,12 +1094,12 @@
 
     const el = document.getElementById('page-content');
     el.innerHTML = `
-      <div class="card card-mint" style="margin-bottom:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
-        <div>
-          <div style="font-size:15px; font-weight:800; line-height:1.25;">${icon} ${escHtml(greeting)}, Rizky!</div>
-          <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Ringkasan keuanganmu • ${formatDateID(getTodayISO())}</div>
+      <div class="card card-mint" style="margin-bottom:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+        <div style="flex:1; min-width:0;">
+          <div id="dash-greeting-text" style="font-size:15px; font-weight:800; line-height:1.25;">${icon} ${escHtml(greeting)}, Kak!</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:4px; line-height:1.45;">${escHtml(DASHBOARD_DESC)}</div>
         </div>
-        ${timeStr ? `<span class="badge badge-income" style="white-space:nowrap;">${escHtml(timeStr)}</span>` : ''}
+        <span id="dash-live-clock" class="badge badge-income" style="white-space:nowrap; font-variant-numeric:tabular-nums;">${escHtml(timeStr)}</span>
       </div>
 
       <div style="display:flex; align-items:center; gap:10px; margin:12px 0 14px;">
@@ -1118,6 +1155,8 @@
         ` : `<div class="empty-state">Belum ada transaksi. Klik <b>+ Transaksi</b> di pojok kanan atas untuk mulai mencatat.</div>`}
       </div>
     `;
+
+    startDashboardClock();
 
     const statVals = el.querySelectorAll('.stat-value');
     if (statVals[0]) animateCount(statVals[0], totalSaldo);
