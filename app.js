@@ -174,14 +174,35 @@
     document.getElementById('modal-body').innerHTML = '';
   }
 
-  /* ==================== TEXT & MOTION HELPERS ==================== */
+  /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
-    return String(raw || '')
+    const cleaned = String(raw || '')
       .replace(/\*\*/g, '')
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
+      .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, '').trim())
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+
+    if (!cleaned) {
+      return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
+    }
+
+    // Anti-slop guard: cegah pengulangan baris identik beruntun atau noise karakter tidak terbaca
+    const lines = cleaned.split('\n');
+    const deduped = [];
+    let repeatCount = 0;
+    for (const line of lines) {
+      const norm = line.trim();
+      if (deduped.length && deduped[deduped.length - 1].trim() === norm && norm.length > 0) {
+        repeatCount += 1;
+        if (repeatCount >= 1) continue;
+      } else {
+        repeatCount = 0;
+      }
+      deduped.push(line);
+    }
+    return deduped.join('\n').trim();
   }
 
   function prefersReducedMotion() {
@@ -1050,7 +1071,7 @@
 
       try {
         const res = await AI.askAI(clean, aiChatHistory.slice(0, -1));
-        const cleanReply = sanitizeAIText(res.reply);
+        const cleanReply = sanitizeAIText(res?.reply ?? res);
         const modelMsg = { id: uid('ai'), role: 'model', text: cleanReply, createdAt: new Date().toISOString() };
         aiChatHistory.push(modelMsg);
         await DB.dbPut('ai_history', modelMsg);
@@ -1079,32 +1100,200 @@
     });
   }
 
-  /* ==================== 11. LAPORAN PDF ==================== */
-  function escapePdfText(str) {
-    return String(str || '')
+  /* ==================== 11. LAPORAN PDF (NATIVE TABLE) ==================== */
+  function toPdfAscii(str) {
+    return String(str ?? '')
+      .replace(/→/g, '->')
+      .replace(/•/g, '-')
+      .replace(/–|—/g, '-')
       .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function escapePdfText(str) {
+    return toPdfAscii(str)
       .replace(/\\/g, '\\\\')
       .replace(/\(/g, '\\(')
       .replace(/\)/g, '\\)');
   }
 
-  function buildSimplePdfBlob(lines) {
-    const pageLines = lines.slice(0, 48);
-    let stream = 'BT\n/F1 10 Tf\n40 760 Td\n14 TL\n';
-    pageLines.forEach((line, idx) => {
-      const fontSize = idx === 0 ? 14 : 10;
-      stream += `/${idx === 0 ? 'F2' : 'F1'} ${fontSize} Tf\n(${escapePdfText(line)}) Tj\nT*\n`;
-    });
-    stream += 'ET';
+  function wrapPdfText(text, maxChars) {
+    const clean = toPdfAscii(text);
+    if (!clean) return ['-'];
+    const words = clean.split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      if (w.length > maxChars) {
+        if (cur) { lines.push(cur); cur = ''; }
+        for (let i = 0; i < w.length; i += maxChars) {
+          lines.push(w.slice(i, i + maxChars));
+        }
+        continue;
+      }
+      const next = cur ? `${cur} ${w}` : w;
+      if (next.length <= maxChars) cur = next;
+      else { lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
 
-    const objects = [
-      '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
-      '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
-      '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n',
-      '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-      '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
-      `6 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`
-    ];
+  function buildStructuredPdfBlob({ title, periodLabel, summary, headers, rows }) {
+    const pageW = 595.28; // A4 portrait
+    const pageH = 841.89;
+    const marginX = 34;
+    const usableW = pageW - marginX * 2;
+
+    // 6 kolom: Tanggal, Jenis, Kategori, Akun, Catatan, Nominal
+    const colWidths = [68, 54, 88, 78, 149, 90];
+    const colAlign = ['left', 'left', 'left', 'left', 'left', 'right'];
+    const colMaxChars = [11, 8, 14, 12, 24, 14];
+
+    const pages = [];
+    let ops = '';
+    let y = 0;
+    let pageNum = 0;
+
+    const rgb = (r, g, b) => `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)}`;
+    const rect = (x, yy, w, h, fillRgb, strokeRgb = '0.208 0.255 0.325', lw = 1) => {
+      let s = '';
+      if (fillRgb) s += `${fillRgb} rg\n`;
+      if (strokeRgb) s += `${strokeRgb} RG\n${lw} w\n`;
+      s += `${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} ${fillRgb && strokeRgb ? 'B' : fillRgb ? 'f' : 'S'}\n`;
+      return s;
+    };
+    const textAt = (x, yy, txt, font = 'F1', size = 8.5, colorRgb = '0.208 0.255 0.325') =>
+      `BT\n/${font} ${size} Tf\n${colorRgb} rg\n1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm\n(${escapePdfText(txt)}) Tj\nET\n`;
+
+    const drawTableHeader = () => {
+      const hh = 22;
+      ops += rect(marginX, y - hh, usableW, hh, rgb(197, 177, 250), rgb(53, 65, 83), 1.1);
+      let cx = marginX;
+      headers.forEach((h, i) => {
+        const w = colWidths[i];
+        const pad = 5;
+        const label = toPdfAscii(h);
+        const estW = label.length * 4.5;
+        const tx = colAlign[i] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
+        ops += textAt(tx, y - 14.5, label, 'F2', 8.5, rgb(53, 65, 83));
+        cx += w;
+      });
+      y -= hh;
+    };
+
+    const startPage = () => {
+      pageNum += 1;
+      ops = '';
+      y = pageH - 36;
+
+      const bannerH = 56;
+      ops += rect(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, rgb(53, 65, 83), null, 0);
+      ops += rect(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200), rgb(53, 65, 83), 1.4);
+      ops += textAt(marginX + 12, y - 22, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 13, rgb(53, 65, 83));
+      ops += textAt(marginX + 12, y - 38, `Periode: ${periodLabel}`, 'F1', 9, rgb(53, 65, 83));
+      ops += textAt(marginX + 12, y - 50, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, rgb(53, 65, 83));
+      y -= bannerH + 14;
+
+      const entries = Object.entries(summary || {});
+      const gap = 8;
+      const cardW = (usableW - gap * Math.max(0, entries.length - 1)) / Math.max(1, entries.length);
+      const cardH = 40;
+      const cardColors = [
+        rgb(165, 212, 247),
+        rgb(245, 166, 190),
+        rgb(255, 224, 154)
+      ];
+      entries.forEach(([k, v], idx) => {
+        const x = marginX + idx * (cardW + gap);
+        ops += rect(x + 2, y - cardH - 2, cardW, cardH, rgb(53, 65, 83), null, 0);
+        ops += rect(x, y - cardH, cardW, cardH, cardColors[idx % cardColors.length], rgb(53, 65, 83), 1.1);
+        ops += textAt(x + 8, y - 15, k, 'F2', 7.8, rgb(53, 65, 83));
+        ops += textAt(x + 8, y - 31, v, 'F2', 10.5, rgb(53, 65, 83));
+      });
+      y -= cardH + 16;
+
+      drawTableHeader();
+    };
+
+    const finishPage = () => {
+      ops += textAt(marginX, 22, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(100, 112, 128));
+      ops += textAt(pageW - marginX - 58, 22, `Halaman ${pageNum}`, 'F2', 7.5, rgb(100, 112, 128));
+      pages.push(ops);
+    };
+
+    startPage();
+
+    if (!rows.length) {
+      const emptyH = 34;
+      ops += rect(marginX, y - emptyH, usableW, emptyH, rgb(248, 250, 252), rgb(53, 65, 83), 0.9);
+      ops += textAt(marginX + 12, y - 21, 'Tidak ada transaksi pada periode yang dipilih.', 'F1', 9.5, rgb(53, 65, 83));
+      y -= emptyH;
+    } else {
+      rows.forEach((row, rIdx) => {
+        const wrappedCells = headers.map((_, cIdx) => wrapPdfText(row[cIdx] ?? '-', colMaxChars[cIdx]));
+        const maxLines = Math.max(...wrappedCells.map((arr) => arr.length));
+        const rowH = Math.max(20, maxLines * 11 + 8);
+
+        if (y - rowH < 44) {
+          finishPage();
+          startPage();
+        }
+
+        const bg = rIdx % 2 === 0 ? rgb(255, 255, 255) : rgb(240, 242, 246);
+        ops += rect(marginX, y - rowH, usableW, rowH, bg, rgb(53, 65, 83), 0.75);
+
+        let cx = marginX;
+        wrappedCells.forEach((lines, cIdx) => {
+          const w = colWidths[cIdx];
+          const pad = 5;
+          if (cIdx > 0) {
+            ops += `${rgb(53, 65, 83)} RG\n0.6 w\n${cx.toFixed(2)} ${(y - rowH).toFixed(2)} m ${cx.toFixed(2)} ${y.toFixed(2)} l S\n`;
+          }
+          lines.forEach((line, lIdx) => {
+            const ly = y - 12.5 - lIdx * 11;
+            const isAmt = cIdx === headers.length - 1;
+            const isType = cIdx === 1;
+            const font = isAmt || isType ? 'F2' : 'F1';
+            const color = isAmt
+              ? (row[1] === 'Masuk' ? rgb(34, 110, 74) : row[1] === 'Keluar' ? rgb(166, 48, 76) : rgb(53, 65, 83))
+              : rgb(53, 65, 83);
+            const estW = line.length * 4.3;
+            const tx = colAlign[cIdx] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
+            ops += textAt(tx, ly, line, font, 8, color);
+          });
+          cx += w;
+        });
+
+        y -= rowH;
+      });
+    }
+
+    finishPage();
+
+    const objects = [];
+    const addObj = (body) => {
+      const id = objects.length + 1;
+      objects.push(`${id} 0 obj\n${body}\nendobj\n`);
+      return id;
+    };
+
+    const catalogId = addObj('');
+    const pagesId = addObj('');
+    const fontRegId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+    const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+
+    const pageIds = pages.map((stream) => {
+      const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+      return addObj(
+        `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] ` +
+        `/Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`
+      );
+    });
+
+    objects[catalogId - 1] = `${catalogId} 0 obj\n<< /Type /Catalog /Pages ${pagesId} 0 R >>\nendobj\n`;
+    objects[pagesId - 1] = `${pagesId} 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>\nendobj\n`;
 
     let pdf = '%PDF-1.4\n';
     const offsets = [0];
@@ -1117,7 +1306,7 @@
     for (let i = 1; i <= objects.length; i++) {
       pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
     }
-    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
     return new Blob([pdf], { type: 'application/pdf' });
   }
 
@@ -1154,20 +1343,31 @@
         return;
       }
 
-      const [txs, cats] = await Promise.all([DB.dbGetAll('transactions'), DB.dbGetAll('categories')]);
+      const [txs, cats, accounts] = await Promise.all([
+        DB.dbGetAll('transactions'),
+        DB.dbGetAll('categories'),
+        DB.dbGetAll('accounts')
+      ]);
       const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
+      const accMap = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
       const filtered = txs.filter((t) => t.date >= from && t.date <= to).sort((a, b) => a.date.localeCompare(b.date));
 
       let inc = 0, exp = 0;
       const rows = filtered.map((t) => {
-        if (t.type === 'income') inc += toIntRupiah(t.amount);
-        if (t.type === 'expense') exp += toIntRupiah(t.amount);
+        const amt = toIntRupiah(t.amount);
+        if (t.type === 'income') inc += amt;
+        if (t.type === 'expense') exp += amt;
+        const accLabel = accMap[t.accountId] || '-';
+        const accFull = t.type === 'transfer' && t.toAccountId
+          ? `${accLabel} -> ${accMap[t.toAccountId] || '-'}`
+          : accLabel;
         return [
           formatDateID(t.date),
           t.type === 'income' ? 'Masuk' : t.type === 'expense' ? 'Keluar' : 'Transfer',
-          catMap[t.categoryId] || 'Transfer',
+          t.type === 'transfer' ? 'Transfer' : (catMap[t.categoryId] || '-'),
+          accFull,
           t.note || '-',
-          formatRp(t.amount)
+          formatRp(amt)
         ];
       });
 
@@ -1176,7 +1376,7 @@
         title: 'Laporan Transaksi',
         periodLabel: `${formatDateID(from)} s/d ${formatDateID(to)}`,
         summary: { 'Total Pemasukan': formatRp(inc), 'Total Pengeluaran': formatRp(exp), 'Arus Kas Bersih': formatRp(inc - exp) },
-        headers: ['Tanggal', 'Jenis', 'Kategori', 'Catatan', 'Nominal'],
+        headers: ['Tanggal', 'Jenis', 'Kategori', 'Akun', 'Catatan', 'Nominal'],
         rows,
         filename
       };
@@ -1186,26 +1386,17 @@
           const result = await PDF.generatePDFReport(reportPayload);
           if (result instanceof Blob) {
             triggerBlobDownload(result, filename);
+            showToast('Laporan PDF terstruktur berhasil diunduh.', 'success');
+            return;
           }
-          showToast('Laporan PDF berhasil diproses.', 'success');
-          return;
         }
       } catch (_) {
-        // Lanjut ke fallback PDF internal agar unduhan tetap jalan
+        // Lanjut ke generator PDF tabel internal agar unduhan tetap jalan
       }
 
-      const lines = [
-        'IAN FINANCE - LAPORAN TRANSAKSI',
-        `Periode: ${formatDateID(from)} s/d ${formatDateID(to)}`,
-        `Total Pemasukan: ${formatRp(inc)}`,
-        `Total Pengeluaran: ${formatRp(exp)}`,
-        `Arus Kas Bersih: ${formatRp(inc - exp)}`,
-        '------------------------------------------------------------',
-        ...rows.map((r) => `${r[0]} | ${r[1]} | ${r[2]} | ${r[3]} | ${r[4]}`)
-      ];
-      const pdfBlob = buildSimplePdfBlob(lines);
+      const pdfBlob = buildStructuredPdfBlob(reportPayload);
       triggerBlobDownload(pdfBlob, filename);
-      showToast('Laporan PDF berhasil diunduh.', 'success');
+      showToast('Laporan PDF terstruktur berhasil diunduh.', 'success');
     });
   }
 
@@ -1218,7 +1409,7 @@
           <h3 style="margin:0 0 10px;">Backend Gemini AI (Cloudflare Worker)</h3>
           <div class="field" style="margin-bottom:8px;">
             <label>URL Endpoint Worker</label>
-            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="https://nama-worker.workers.dev" />
+            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="[https://nama-worker.workers.dev](https://nama-worker.workers.dev)" />
           </div>
           <div style="display:flex; gap:8px; margin-bottom:8px;">
             <button class="btn btn-primary btn-sm" id="btn-save-ai">Simpan</button>
