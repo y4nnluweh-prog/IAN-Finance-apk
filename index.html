@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#C8E6C9" />
+  <title>IAN Finance — Smart Personal Finance Assistant</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <!-- Library opsional untuk PDF & Grafik (memiliki fallback jika offline) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+
+  <!-- PIN LOCK SCREEN -->
+  <div id="pin-screen" class="pin-overlay">
+    <div class="pin-card">
+      <div class="brand" style="justify-content:center; margin-bottom:14px;">
+        <div class="brand-badge">IF</div>
+        <div style="text-align:left;">
+          <h1>IAN Finance</h1>
+          <small>Smart Personal Finance</small>
+        </div>
+      </div>
+      <h2 id="pin-title" style="margin:6px 0 4px; font-size:17px;">Masukkan PIN</h2>
+      <p id="pin-subtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">6 digit keamanan lokal perangkat</p>
+
+      <div class="pin-dots" id="pin-dots">
+        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+      </div>
+
+      <div id="pin-error" style="min-height:18px; font-size:12px; font-weight:700; color:var(--expense);"></div>
+
+      <div class="keypad" id="pin-keypad">
+        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+        <button data-key="clear" style="font-size:13px;">Hapus</button>
+        <button data-key="0">0</button>
+        <button data-key="back" style="font-size:16px;">⌫</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="app" class="app-shell hidden">
+    <!-- Sidebar Desktop/Tablet -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-badge">IF</div>
+        <div>
+          <h1>IAN Finance</h1>
+          <small>Smart Assistant</small>
+        </div>
+      </div>
+      <nav id="sidebar-nav">
+        <button class="nav-btn active" data-page="dashboard">🏠 Dashboard</button>
+        <button class="nav-btn" data-page="transactions">💸 Transaksi</button>
+        <button class="nav-btn" data-page="accounts">👛 Akun & Dompet</button>
+        <button class="nav-btn" data-page="installments">📅 Cicilan</button>
+        <button class="nav-btn" data-page="vehicles">🛵 Kendaraan & Servis</button>
+        <button class="nav-btn" data-page="savings">🎯 Tabungan</button>
+        <button class="nav-btn" data-page="debts">🤝 Utang & Piutang</button>
+        <button class="nav-btn" data-page="budgets">📊 Anggaran</button>
+        <button class="nav-btn" data-page="calendar">🗓️ Kalender</button>
+        <button class="nav-btn" data-page="ai">🤖 Asisten AI</button>
+        <button class="nav-btn" data-page="reports">📄 Laporan PDF</button>
+        <button class="nav-btn" data-page="settings">⚙️ Pengaturan</button>
+      </nav>
+      <div style="margin-top:auto; padding-top:12px;">
+        <button class="btn btn-warn" style="width:100%;" id="btn-lock-now">🔒 Kunci Aplikasi</button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <h2 class="topbar-title" id="page-title">Dashboard</h2>
+        <div class="topbar-actions">
+          <button class="btn btn-sm" id="btn-toggle-theme" title="Ganti Tema">🌗 Tema</button>
+          <button class="btn btn-sm btn-primary" id="btn-quick-tx">+ Transaksi</button>
+        </div>
+      </header>
+      <main class="content" id="page-content"></main>
+    </div>
+
+    <!-- Bottom Navigation Mobile -->
+    <nav class="bottom-nav" id="bottom-nav">
+      <button class="active" data-page="dashboard">🏠<span>Beranda</span></button>
+      <button data-page="transactions">💸<span>Transaksi</span></button>
+      <button data-page="accounts">👛<span>Akun</span></button>
+      <button data-page="ai">🤖<span>AI</span></button>
+      <button data-page="settings">⚙️<span>Lainnya</span></button>
+    </nav>
+  </div>
+
+  <!-- MODAL CONTAINER -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal" id="modal-body"></div>
+  </div>
+
+  <script src="./js/utils.js"></script>
+  <script src="./js/db.js"></script>
+  <script src="./js/security.js"></script>
+  <script src="./js/ai.js"></script>
+  <script src="./js/pdf.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

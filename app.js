@@ -1,0 +1,1084 @@
+(() => {
+  const { toIntRupiah, formatRp, getTodayISO, getCurrentMonthISO, formatDateID, daysBetween, uid, escHtml, showToast, downloadFile } = window.IAN_UTIL;
+  const DB = window.IAN_DB;
+  const SEC = window.IAN_SEC;
+  const AI = window.IAN_AI;
+  const PDF = window.IAN_PDF;
+
+  let currentPage = 'dashboard';
+  let pinBuffer = '';
+  let pinSetupMode = false;
+  let pinFirstEntry = '';
+  let aiChatHistory = [];
+  let chartInstances = [];
+  let idleTimer = null;
+
+  /* ==================== INIT & THEME ==================== */
+  async function init() {
+    await DB.openDB();
+    await DB.seedDefaultsIfNeeded();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    const savedTheme = (await DB.dbGet('meta', 'theme'))?.value || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+
+    aiChatHistory = await DB.dbGetAll('ai_history');
+    aiChatHistory.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+
+    bindGlobalEvents();
+    await initPinScreen();
+  }
+
+  function resetIdleTimer() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!document.getElementById('app').classList.contains('hidden')) {
+        lockApp();
+      }
+    }, 5 * 60 * 1000); // Auto-lock 5 menit tidak aktif
+  }
+
+  /* ==================== PIN SECURITY ==================== */
+  async function initPinScreen() {
+    const initialized = await SEC.isPinInitialized();
+    pinBuffer = '';
+    pinFirstEntry = '';
+    pinSetupMode = !initialized;
+
+    document.getElementById('pin-title').textContent = pinSetupMode ? 'Buat PIN Baru (6 Digit)' : 'Masukkan PIN';
+    document.getElementById('pin-subtitle').textContent = pinSetupMode
+      ? 'Pertama kali digunakan. Contoh: 310809 (disimpan ter-hash)'
+      : 'Masukkan 6 digit PIN untuk membuka IAN Finance';
+    document.getElementById('pin-error').textContent = '';
+    updatePinDots();
+    document.getElementById('pin-screen').classList.remove('hidden');
+    document.getElementById('app').classList.add('hidden');
+  }
+
+  function lockApp() {
+    initPinScreen();
+  }
+
+  function updatePinDots() {
+    const dots = document.querySelectorAll('#pin-dots .pin-dot');
+    dots.forEach((d, idx) => d.classList.toggle('filled', idx < pinBuffer.length));
+  }
+
+  async function handlePinKey(key) {
+    const errEl = document.getElementById('pin-error');
+    if (key === 'clear') { pinBuffer = ''; updatePinDots(); errEl.textContent = ''; return; }
+    if (key === 'back') { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); return; }
+    if (!/^\d$/.test(key) || pinBuffer.length >= 6) return;
+
+    pinBuffer += key;
+    updatePinDots();
+
+    if (pinBuffer.length === 6) {
+      if (pinSetupMode) {
+        if (!pinFirstEntry) {
+          pinFirstEntry = pinBuffer;
+          pinBuffer = '';
+          updatePinDots();
+          document.getElementById('pin-title').textContent = 'Konfirmasi PIN Baru';
+          document.getElementById('pin-subtitle').textContent = 'Masukkan ulang 6 digit PIN yang sama';
+          errEl.textContent = '';
+          return;
+        }
+        if (pinBuffer !== pinFirstEntry) {
+          pinFirstEntry = '';
+          pinBuffer = '';
+          updatePinDots();
+          document.getElementById('pin-title').textContent = 'Buat PIN Baru (6 Digit)';
+          errEl.textContent = 'PIN tidak cocok. Silakan ulangi.';
+          return;
+        }
+        await SEC.setPin(pinBuffer);
+        showToast('PIN berhasil dibuat & diamankan!', 'success');
+        unlockApp();
+      } else {
+        const res = await SEC.verifyPin(pinBuffer);
+        pinBuffer = '';
+        updatePinDots();
+        if (res.ok) {
+          errEl.textContent = '';
+          unlockApp();
+        } else {
+          errEl.textContent = res.error || 'PIN salah.';
+        }
+      }
+    }
+  }
+
+  function unlockApp() {
+    document.getElementById('pin-screen').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    resetIdleTimer();
+    navigate(currentPage);
+  }
+
+  /* ==================== GLOBAL EVENTS ==================== */
+  function bindGlobalEvents() {
+    document.getElementById('pin-keypad').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-key]');
+      if (btn) handlePinKey(btn.dataset.key);
+    });
+
+    ['click', 'keydown', 'touchstart'].forEach((ev) =>
+      document.addEventListener(ev, resetIdleTimer, { passive: true })
+    );
+
+    document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((btn) => {
+      btn.addEventListener('click', () => navigate(btn.dataset.page));
+    });
+
+    document.getElementById('btn-toggle-theme').addEventListener('click', async () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      await DB.dbPut('meta', { key: 'theme', value: next });
+      if (currentPage === 'dashboard') renderDashboard();
+    });
+
+    document.getElementById('btn-lock-now').addEventListener('click', lockApp);
+    document.getElementById('btn-quick-tx').addEventListener('click', () => openTransactionModal());
+
+    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-backdrop') closeModal();
+    });
+  }
+
+  function openModal(html) {
+    document.getElementById('modal-body').innerHTML = html;
+    document.getElementById('modal-backdrop').classList.remove('hidden');
+  }
+  function closeModal() {
+    document.getElementById('modal-backdrop').classList.add('hidden');
+    document.getElementById('modal-body').innerHTML = '';
+  }
+
+  function destroyCharts() {
+    chartInstances.forEach((c) => c.destroy());
+    chartInstances = [];
+  }
+
+  async function navigate(page) {
+    currentPage = page;
+    destroyCharts();
+
+    document.querySelectorAll('#sidebar-nav button, #bottom-nav button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.page === page);
+    });
+
+    const titles = {
+      dashboard: 'Dashboard Utama',
+      transactions: 'Manajemen Transaksi',
+      accounts: 'Akun & Dompet',
+      installments: 'Manajemen Cicilan',
+      vehicles: 'Kendaraan & Servis',
+      savings: 'Target Tabungan',
+      debts: 'Utang & Piutang',
+      budgets: 'Anggaran Bulanan',
+      calendar: 'Kalender Keuangan',
+      ai: 'Asisten Keuangan AI',
+      reports: 'Laporan PDF',
+      settings: 'Pengaturan'
+    };
+    document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
+
+    switch (page) {
+      case 'dashboard': await renderDashboard(); break;
+      case 'transactions': await renderTransactions(); break;
+      case 'accounts': await renderAccounts(); break;
+      case 'installments': await renderInstallments(); break;
+      case 'vehicles': await renderVehicles(); break;
+      case 'savings': await renderSavings(); break;
+      case 'debts': await renderDebts(); break;
+      case 'budgets': await renderBudgets(); break;
+      case 'calendar': await renderCalendar(); break;
+      case 'ai': await renderAI(); break;
+      case 'reports': await renderReports(); break;
+      case 'settings': await renderSettings(); break;
+    }
+  }
+
+  /* ==================== 1. DASHBOARD ==================== */
+  async function renderDashboard() {
+    const month = getCurrentMonthISO();
+    const [accounts, transactions, categories, installments, savings, debts, vehicles] = await Promise.all([
+      DB.dbGetAll('accounts'),
+      DB.dbGetAll('transactions'),
+      DB.dbGetAll('categories'),
+      DB.dbGetAll('installments'),
+      DB.dbGetAll('savings_goals'),
+      DB.dbGetAll('debts'),
+      DB.dbGetAll('vehicles')
+    ]);
+    const catMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+
+    const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
+    let incMonth = 0, expMonth = 0;
+    const expByCat = {};
+    transactions.forEach((tx) => {
+      if (String(tx.date || '').startsWith(month)) {
+        const amt = toIntRupiah(tx.amount);
+        if (tx.type === 'income') incMonth += amt;
+        if (tx.type === 'expense') {
+          expMonth += amt;
+          const cn = catMap[tx.categoryId] || 'Lainnya';
+          expByCat[cn] = (expByCat[cn] || 0) + amt;
+        }
+      }
+    });
+    const totalTabungan = savings.reduce((s, g) => s + toIntRupiah(g.currentAmount), 0);
+    const sisaCicilan = installments.filter((i) => i.status !== 'paid').reduce((s, i) => s + toIntRupiah(i.remainingAmount), 0);
+    const utangAktif = debts.filter((d) => d.kind === 'debt' && d.status !== 'paid').reduce((s, d) => s + toIntRupiah(d.remainingAmount), 0);
+
+    const recentTx = [...transactions].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 6);
+
+    const el = document.getElementById('page-content');
+    el.innerHTML = `
+      <div class="stats-grid">
+        <div class="card card-mint"><div class="stat-label">Total Saldo</div><div class="stat-value">${formatRp(totalSaldo)}</div></div>
+        <div class="card card-sky"><div class="stat-label">Pemasukan Bulan Ini</div><div class="stat-value">${formatRp(incMonth)}</div></div>
+        <div class="card card-pink"><div class="stat-label">Pengeluaran Bulan Ini</div><div class="stat-value">${formatRp(expMonth)}</div></div>
+        <div class="card card-yellow"><div class="stat-label">Arus Kas Bersih</div><div class="stat-value">${formatRp(incMonth - expMonth)}</div></div>
+        <div class="card card-lavender"><div class="stat-label">Total Tabungan</div><div class="stat-value">${formatRp(totalTabungan)}</div></div>
+        <div class="card"><div class="stat-label">Sisa Cicilan Aktif</div><div class="stat-value">${formatRp(sisaCicilan)}</div></div>
+        <div class="card"><div class="stat-label">Utang Belum Lunas</div><div class="stat-value">${formatRp(utangAktif)}</div></div>
+        <div class="card"><div class="stat-label">Kendaraan Terdaftar</div><div class="stat-value">${vehicles.length} unit</div></div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3 style="margin:0 0 10px; font-size:15px;">Pemasukan vs Pengeluaran (6 Bulan)</h3>
+          <canvas id="chart-bar" height="190"></canvas>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 10px; font-size:15px;">Distribusi Pengeluaran Bulan Ini</h3>
+          <canvas id="chart-doughnut" height="190"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:15px;">Transaksi Terbaru</h3>
+          <button class="btn btn-sm" id="dash-see-tx">Lihat Semua</button>
+        </div>
+        ${recentTx.length ? `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Catatan</th><th>Nominal</th></tr></thead>
+              <tbody>
+                ${recentTx.map((t) => `
+                  <tr>
+                    <td>${formatDateID(t.date)}</td>
+                    <td><span class="badge badge-${t.type}">${t.type === 'income' ? 'Masuk' : t.type === 'expense' ? 'Keluar' : 'Transfer'}</span></td>
+                    <td>${escHtml(catMap[t.categoryId] || 'Transfer')}</td>
+                    <td>${escHtml(t.note || '-')}</td>
+                    <td style="font-weight:800;">${formatRp(t.amount)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-state">Belum ada transaksi. Klik <b>+ Transaksi</b> di pojok kanan atas untuk mulai mencatat.</div>`}
+      </div>
+    `;
+
+    document.getElementById('dash-see-tx').addEventListener('click', () => navigate('transactions'));
+
+    // Render charts if Chart.js loaded
+    if (window.Chart) {
+      const months = [];
+      const incSeries = [];
+      const expSeries = [];
+      const now = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        months.push(key);
+        let im = 0, em = 0;
+        transactions.forEach((tx) => {
+          if (String(tx.date || '').startsWith(key)) {
+            if (tx.type === 'income') im += toIntRupiah(tx.amount);
+            if (tx.type === 'expense') em += toIntRupiah(tx.amount);
+          }
+        });
+        incSeries.push(im);
+        expSeries.push(em);
+      }
+      const barCtx = document.getElementById('chart-bar');
+      if (barCtx) {
+        chartInstances.push(new Chart(barCtx, {
+          type: 'bar',
+          data: {
+            labels: months,
+            datasets: [
+              { label: 'Pemasukan', data: incSeries, backgroundColor: '#4EAA78', borderColor: '#292929', borderWidth: 1.5 },
+              { label: 'Pengeluaran', data: expSeries, backgroundColor: '#F08080', borderColor: '#292929', borderWidth: 1.5 }
+            ]
+          },
+          options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        }));
+      }
+
+      const dLabels = Object.keys(expByCat);
+      const dData = Object.values(expByCat);
+      const doughCtx = document.getElementById('chart-doughnut');
+      if (doughCtx) {
+        chartInstances.push(new Chart(doughCtx, {
+          type: 'doughnut',
+          data: {
+            labels: dLabels.length ? dLabels : ['Belum ada pengeluaran'],
+            datasets: [{
+              data: dData.length ? dData : [1],
+              backgroundColor: ['#FFD6E0', '#FFF0B3', '#DCD4FF', '#CDE8FF', '#C8E6C9', '#F5B45B'],
+              borderColor: '#292929',
+              borderWidth: 1.5
+            }]
+          },
+          options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        }));
+      }
+    }
+  }
+
+  /* ==================== 2. TRANSAKSI ==================== */
+  async function openTransactionModal(editTx = null) {
+    const [accounts, categories] = await Promise.all([DB.dbGetAll('accounts'), DB.dbGetAll('categories')]);
+    const isEdit = Boolean(editTx);
+    openModal(`
+      <h3 style="margin:0 0 12px;">${isEdit ? 'Edit Transaksi' : 'Tambah Transaksi Baru'}</h3>
+      <form id="tx-form" class="form-grid">
+        <div class="field">
+          <label>Jenis</label>
+          <select name="type" id="tx-type">
+            <option value="expense" ${editTx?.type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
+            <option value="income" ${editTx?.type === 'income' ? 'selected' : ''}>Pemasukan</option>
+            <option value="transfer" ${editTx?.type === 'transfer' ? 'selected' : ''}>Transfer Antar Akun</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tanggal</label>
+          <input type="date" name="date" required value="${editTx?.date || getTodayISO()}" />
+        </div>
+        <div class="field">
+          <label>Nominal (Rp)</label>
+          <input type="number" name="amount" min="1" step="1" required value="${editTx?.amount || ''}" placeholder="50000" />
+        </div>
+        <div class="field" id="tx-cat-wrap">
+          <label>Kategori</label>
+          <select name="categoryId">
+            ${categories.map((c) => `<option value="${c.id}" ${editTx?.categoryId === c.id ? 'selected' : ''}>${escHtml(c.name)} (${c.type === 'income' ? 'Masuk' : 'Keluar'})</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>Akun Sumber</label>
+          <select name="accountId">
+            ${accounts.map((a) => `<option value="${a.id}" ${editTx?.accountId === a.id ? 'selected' : ''}>${escHtml(a.name)} (${formatRp(a.balance)})</option>`).join('')}
+          </select>
+        </div>
+        <div class="field hidden" id="tx-to-acc-wrap">
+          <label>Akun Tujuan</label>
+          <select name="toAccountId">
+            ${accounts.map((a) => `<option value="${a.id}" ${editTx?.toAccountId === a.id ? 'selected' : ''}>${escHtml(a.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field full">
+          <label>Catatan</label>
+          <input type="text" name="note" value="${escHtml(editTx?.note || '')}" placeholder="Contoh: Makan siang / Gaji bulan ini" />
+        </div>
+        <div class="field full" style="flex-direction:row; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn" id="tx-cancel">Batal</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? 'Simpan Perubahan' : 'Simpan Transaksi'}</button>
+        </div>
+      </form>
+    `);
+
+    const syncTypeUI = () => {
+      const t = document.getElementById('tx-type').value;
+      document.getElementById('tx-cat-wrap').classList.toggle('hidden', t === 'transfer');
+      document.getElementById('tx-to-acc-wrap').classList.toggle('hidden', t !== 'transfer');
+    };
+    document.getElementById('tx-type').addEventListener('change', syncTypeUI);
+    syncTypeUI();
+    document.getElementById('tx-cancel').addEventListener('click', closeModal);
+
+    document.getElementById('tx-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const type = fd.get('type');
+      const amount = toIntRupiah(fd.get('amount'));
+      const accountId = fd.get('accountId');
+      const toAccountId = fd.get('toAccountId');
+      if (amount <= 0) { showToast('Nominal harus lebih dari 0.', 'error'); return; }
+      if (type === 'transfer' && accountId === toAccountId) {
+        showToast('Akun sumber dan tujuan tidak boleh sama.', 'error'); return;
+      }
+
+      // Revert efek saldo lama jika edit
+      if (isEdit) await applyTxBalanceEffect(editTx, true);
+
+      const tx = {
+        id: editTx?.id || uid('tx'),
+        type,
+        date: fd.get('date'),
+        amount,
+        categoryId: type === 'transfer' ? null : fd.get('categoryId'),
+        accountId,
+        toAccountId: type === 'transfer' ? toAccountId : null,
+        note: String(fd.get('note') || '').trim(),
+        createdAt: editTx?.createdAt || new Date().toISOString()
+      };
+      await DB.dbPut('transactions', tx);
+      await applyTxBalanceEffect(tx, false);
+      closeModal();
+      showToast(isEdit ? 'Transaksi diperbarui.' : 'Transaksi berhasil dicatat!', 'success');
+      navigate(currentPage);
+    });
+  }
+
+  async function applyTxBalanceEffect(tx, revert = false) {
+    const sign = revert ? -1 : 1;
+    const amt = toIntRupiah(tx.amount);
+    const acc = await DB.dbGet('accounts', tx.accountId);
+    if (acc) {
+      if (tx.type === 'income') acc.balance = toIntRupiah(acc.balance) + sign * amt;
+      else if (tx.type === 'expense') acc.balance = toIntRupiah(acc.balance) - sign * amt;
+      else if (tx.type === 'transfer') acc.balance = toIntRupiah(acc.balance) - sign * amt;
+      await DB.dbPut('accounts', acc);
+    }
+    if (tx.type === 'transfer' && tx.toAccountId) {
+      const toAcc = await DB.dbGet('accounts', tx.toAccountId);
+      if (toAcc) {
+        toAcc.balance = toIntRupiah(toAcc.balance) + sign * amt;
+        await DB.dbPut('accounts', toAcc);
+      }
+    }
+  }
+
+  async function renderTransactions() {
+    const [transactions, accounts, categories] = await Promise.all([
+      DB.dbGetAll('transactions'), DB.dbGetAll('accounts'), DB.dbGetAll('categories')
+    ]);
+    const accMap = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
+    const catMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
+    transactions.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const el = document.getElementById('page-content');
+    el.innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <div class="form-grid">
+          <div class="field"><label>Cari catatan</label><input id="f-search" placeholder="Ketik kata kunci..." /></div>
+          <div class="field"><label>Jenis</label>
+            <select id="f-type"><option value="">Semua</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+          <h3 style="margin:0; font-size:15px;">Riwayat Transaksi (${transactions.length})</h3>
+          <button class="btn btn-sm btn-primary" id="btn-add-tx">+ Tambah</button>
+        </div>
+        <div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Tanggal</th><th>Jenis</th><th>Kategori</th><th>Akun</th><th>Catatan</th><th>Nominal</th><th>Aksi</th></tr></thead>
+          <tbody id="tx-tbody"></tbody>
+        </table></div>
+      </div>
+    `;
+
+    const draw = () => {
+      const q = document.getElementById('f-search').value.toLowerCase();
+      const ft = document.getElementById('f-type').value;
+      const filtered = transactions.filter((t) => {
+        if (ft && t.type !== ft) return false;
+        if (q && !(`${t.note} ${catMap[t.categoryId] || ''}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      document.getElementById('tx-tbody').innerHTML = filtered.length ? filtered.map((t) => `
+        <tr>
+          <td>${formatDateID(t.date)}</td>
+          <td><span class="badge badge-${t.type}">${t.type === 'income' ? 'Masuk' : t.type === 'expense' ? 'Keluar' : 'Transfer'}</span></td>
+          <td>${escHtml(t.type === 'transfer' ? 'Transfer' : (catMap[t.categoryId] || '-'))}</td>
+          <td>${escHtml(accMap[t.accountId] || '-')} ${t.toAccountId ? '→ ' + escHtml(accMap[t.toAccountId] || '') : ''}</td>
+          <td>${escHtml(t.note || '-')}</td>
+          <td style="font-weight:800;">${formatRp(t.amount)}</td>
+          <td>
+            <button class="btn btn-sm" data-edit="${t.id}">Edit</button>
+            <button class="btn btn-sm btn-danger" data-del="${t.id}">Hapus</button>
+          </td>
+        </tr>
+      `).join('') : `<tr><td colspan="7" class="empty-state">Tidak ada transaksi ditemukan.</td></tr>`;
+
+      document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+        const tx = transactions.find((x) => x.id === b.dataset.edit);
+        if (tx) openTransactionModal(tx);
+      }));
+      document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+        if (!confirm('Hapus transaksi ini? Saldo akun akan dikembalikan otomatis.')) return;
+        const tx = transactions.find((x) => x.id === b.dataset.del);
+        if (tx) {
+          await applyTxBalanceEffect(tx, true);
+          await DB.dbDelete('transactions', tx.id);
+          showToast('Transaksi dihapus.', 'success');
+          renderTransactions();
+        }
+      }));
+    };
+
+    document.getElementById('f-search').addEventListener('input', draw);
+    document.getElementById('f-type').addEventListener('change', draw);
+    document.getElementById('btn-add-tx').addEventListener('click', () => openTransactionModal());
+    draw();
+  }
+
+  /* ==================== 3. AKUN & DOMPET ==================== */
+  async function renderAccounts() {
+    const accounts = await DB.dbGetAll('accounts');
+    document.getElementById('page-content').innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 10px; font-size:15px;">Tambah Akun Baru</h3>
+        <form id="acc-form" class="form-grid">
+          <div class="field"><label>Nama Akun</label><input name="name" required placeholder="Contoh: BCA Utama" /></div>
+          <div class="field"><label>Jenis</label>
+            <select name="type"><option value="cash">Tunai</option><option value="bank">Bank</option><option value="ewallet">E-Wallet</option><option value="savings">Tabungan</option><option value="other">Lainnya</option></select>
+          </div>
+          <div class="field"><label>Saldo Awal (Rp)</label><input type="number" name="balance" value="0" required /></div>
+          <div class="field"><label>Catatan</label><input name="note" placeholder="Opsional" /></div>
+          <div class="field full"><button type="submit" class="btn btn-primary">+ Tambah Akun</button></div>
+        </form>
+      </div>
+      <div class="stats-grid">
+        ${accounts.map((a) => `
+          <div class="card">
+            <div class="stat-label">${escHtml(a.type.toUpperCase())}</div>
+            <div style="font-weight:800; font-size:15px; margin-bottom:4px;">${escHtml(a.name)}</div>
+            <div class="stat-value" style="margin-bottom:8px;">${formatRp(a.balance)}</div>
+            <button class="btn btn-sm btn-danger" data-del-acc="${a.id}">Hapus</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    document.getElementById('acc-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await DB.dbPut('accounts', {
+        id: uid('acc'), name: String(fd.get('name')).trim(), type: fd.get('type'),
+        balance: toIntRupiah(fd.get('balance')), note: String(fd.get('note') || '').trim(),
+        createdAt: new Date().toISOString()
+      });
+      showToast('Akun ditambahkan.', 'success');
+      renderAccounts();
+    });
+    document.querySelectorAll('[data-del-acc]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Hapus akun ini?')) return;
+      await DB.dbDelete('accounts', b.dataset.delAcc);
+      renderAccounts();
+    }));
+  }
+
+  /* ==================== 4. CICILAN ==================== */
+  async function renderInstallments() {
+    const items = await DB.dbGetAll('installments');
+    document.getElementById('page-content').innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 10px;">Tambah Cicilan</h3>
+        <form id="inst-form" class="form-grid">
+          <div class="field"><label>Nama Cicilan</label><input name="name" required placeholder="Contoh: HP / Motor" /></div>
+          <div class="field"><label>Penyedia</label><input name="provider" placeholder="Leasing / Bank" /></div>
+          <div class="field"><label>Total Pinjaman / Sisa Pokok (Rp)</label><input type="number" name="total" required min="1" /></div>
+          <div class="field"><label>Nominal per Bulan (Rp)</label><input type="number" name="monthly" required min="1" /></div>
+          <div class="field"><label>Jatuh Tempo Berikutnya</label><input type="date" name="dueDate" required value="${getTodayISO()}" /></div>
+          <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">+ Simpan Cicilan</button></div>
+        </form>
+      </div>
+      <div class="two-col">
+        ${items.length ? items.map((i) => {
+          const pct = Math.min(100, Math.round(((toIntRupiah(i.totalAmount) - toIntRupiah(i.remainingAmount)) / Math.max(1, toIntRupiah(i.totalAmount))) * 100));
+          const daysLeft = daysBetween(getTodayISO(), i.dueDate);
+          return `
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>${escHtml(i.name)}</strong>
+                <span class="badge ${i.status === 'paid' ? 'badge-income' : 'badge-warn'}">${i.status === 'paid' ? 'LUNAS' : `${daysLeft} hari lagi`}</span>
+              </div>
+              <div style="font-size:12.5px; color:var(--text-muted); margin:4px 0;">${escHtml(i.provider || '-')} • Tempo: ${formatDateID(i.dueDate)}</div>
+              <div style="font-weight:800; margin:6px 0;">Sisa: ${formatRp(i.remainingAmount)} / ${formatRp(i.totalAmount)}</div>
+              <div class="progress" style="margin-bottom:8px;"><span style="width:${pct}%"></span></div>
+              <div style="display:flex; gap:6px;">
+                ${i.status !== 'paid' ? `<button class="btn btn-sm btn-primary" data-pay-inst="${i.id}">Bayar ${formatRp(i.monthlyAmount)}</button>` : ''}
+                <button class="btn btn-sm btn-danger" data-del-inst="${i.id}">Hapus</button>
+              </div>
+            </div>
+          `;
+        }).join('') : `<div class="card empty-state" style="grid-column:1/-1;">Belum ada cicilan tercatat.</div>`}
+      </div>
+    `;
+    document.getElementById('inst-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const total = toIntRupiah(fd.get('total'));
+      await DB.dbPut('installments', {
+        id: uid('inst'), name: String(fd.get('name')).trim(), provider: String(fd.get('provider') || '').trim(),
+        totalAmount: total, remainingAmount: total, monthlyAmount: toIntRupiah(fd.get('monthly')),
+        dueDate: fd.get('dueDate'), status: 'active'
+      });
+      showToast('Cicilan ditambahkan.', 'success');
+      renderInstallments();
+    });
+    document.querySelectorAll('[data-pay-inst]').forEach((b) => b.addEventListener('click', async () => {
+      const it = items.find((x) => x.id === b.dataset.payInst);
+      if (!it) return;
+      const pay = Math.min(toIntRupiah(it.monthlyAmount), toIntRupiah(it.remainingAmount));
+      it.remainingAmount = Math.max(0, toIntRupiah(it.remainingAmount) - pay);
+      it.status = it.remainingAmount === 0 ? 'paid' : 'active';
+      await DB.dbPut('installments', it);
+      showToast(`Pembayaran ${formatRp(pay)} tercatat.`, 'success');
+      renderInstallments();
+    }));
+    document.querySelectorAll('[data-del-inst]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Hapus data cicilan ini?')) return;
+      await DB.dbDelete('installments', b.dataset.delInst);
+      renderInstallments();
+    }));
+  }
+
+  /* ==================== 5. KENDARAAN & SERVIS ==================== */
+  async function renderVehicles() {
+    const vehicles = await DB.dbGetAll('vehicles');
+    document.getElementById('page-content').innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 10px;">Tambah Kendaraan & Jadwal Servis</h3>
+        <form id="veh-form" class="form-grid">
+          <div class="field"><label>Nama Kendaraan</label><input name="name" required placeholder="Contoh: Vario 160" /></div>
+          <div class="field"><label>Plat / Nomor (opsional)</label><input name="plate" placeholder="A 1234 XY" /></div>
+          <div class="field"><label>Kilometer Saat Ini (manual)</label><input type="number" name="km" value="0" min="0" /></div>
+          <div class="field"><label>Target KM Servis Berikutnya</label><input type="number" name="nextKm" value="2000" min="0" /></div>
+          <div class="field"><label>Tanggal Servis Berikutnya</label><input type="date" name="nextDate" value="${getTodayISO()}" /></div>
+          <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn-primary">+ Simpan Kendaraan</button></div>
+        </form>
+      </div>
+      <div class="two-col">
+        ${vehicles.length ? vehicles.map((v) => {
+          const kmAlert = toIntRupiah(v.km) >= toIntRupiah(v.nextKm);
+          return `
+            <div class="card">
+              <div style="display:flex; justify-content:space-between;">
+                <strong>${escHtml(v.name)}</strong>
+                <span class="badge ${kmAlert ? 'badge-expense' : 'badge-income'}">${kmAlert ? 'Waktunya Servis!' : 'Aman'}</span>
+              </div>
+              <div style="font-size:12.5px; color:var(--text-muted); margin:4px 0;">${escHtml(v.plate || '-')} • Jadwal: ${formatDateID(v.nextDate)}</div>
+              <div style="margin:6px 0; font-weight:700;">KM: ${toIntRupiah(v.km).toLocaleString('id-ID')} / Target: ${toIntRupiah(v.nextKm).toLocaleString('id-ID')}</div>
+              <div style="display:flex; gap:6px;">
+                <button class="btn btn-sm btn-info" data-upd-km="${v.id}">Update KM</button>
+                <button class="btn btn-sm btn-danger" data-del-veh="${v.id}">Hapus</button>
+              </div>
+            </div>
+          `;
+        }).join('') : `<div class="card empty-state" style="grid-column:1/-1;">Belum ada kendaraan terdaftar.</div>`}
+      </div>
+    `;
+    document.getElementById('veh-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await DB.dbPut('vehicles', {
+        id: uid('veh'), name: String(fd.get('name')).trim(), plate: String(fd.get('plate') || '').trim(),
+        km: toIntRupiah(fd.get('km')), nextKm: toIntRupiah(fd.get('nextKm')), nextDate: fd.get('nextDate')
+      });
+      showToast('Kendaraan disimpan.', 'success');
+      renderVehicles();
+    });
+    document.querySelectorAll('[data-upd-km]').forEach((b) => b.addEventListener('click', async () => {
+      const v = vehicles.find((x) => x.id === b.dataset.updKm);
+      if (!v) return;
+      const val = prompt(`Masukkan kilometer terbaru untuk ${v.name}:`, v.km);
+      if (val === null) return;
+      v.km = toIntRupiah(val);
+      await DB.dbPut('vehicles', v);
+      renderVehicles();
+    }));
+    document.querySelectorAll('[data-del-veh]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Hapus kendaraan ini?')) return;
+      await DB.dbDelete('vehicles', b.dataset.delVeh);
+      renderVehicles();
+    }));
+  }
+
+  /* ==================== 6. TABUNGAN ==================== */
+  async function renderSavings() {
+    const goals = await DB.dbGetAll('savings_goals');
+    document.getElementById('page-content').innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 10px;">Tambah Target Tabungan</h3>
+        <form id="sav-form" class="form-grid">
+          <div class="field"><label>Nama Target</label><input name="name" required placeholder="Contoh: Dana Darurat" /></div>
+          <div class="field"><label>Nominal Target (Rp)</label><input type="number" name="target" required min="1" /></div>
+          <div class="field"><label>Saldo Awal Terkumpul (Rp)</label><input type="number" name="current" value="0" min="0" /></div>
+          <div class="field"><label>Tanggal Target</label><input type="date" name="targetDate" /></div>
+          <div class="field full"><button type="submit" class="btn btn-primary">+ Buat Target</button></div>
+        </form>
+      </div>
+      <div class="two-col">
+        ${goals.length ? goals.map((g) => {
+          const pct = Math.min(100, Math.round((toIntRupiah(g.currentAmount) / Math.max(1, toIntRupiah(g.targetAmount))) * 100));
+          return `
+            <div class="card">
+              <strong>${escHtml(g.name)}</strong>
+              <div style="font-size:12.5px; color:var(--text-muted); margin:4px 0;">Target: ${formatDateID(g.targetDate)} (${pct}%)</div>
+              <div style="font-weight:800; margin-bottom:6px;">${formatRp(g.currentAmount)} / ${formatRp(g.targetAmount)}</div>
+              <div class="progress" style="margin-bottom:8px;"><span style="width:${pct}%"></span></div>
+              <div style="display:flex; gap:6px;">
+                <button class="btn btn-sm btn-primary" data-add-sav="${g.id}">+ Tambah Dana</button>
+                <button class="btn btn-sm btn-danger" data-del-sav="${g.id}">Hapus</button>
+              </div>
+            </div>
+          `;
+        }).join('') : `<div class="card empty-state" style="grid-column:1/-1;">Belum ada target tabungan.</div>`}
+      </div>
+    `;
+    document.getElementById('sav-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await DB.dbPut('savings_goals', {
+        id: uid('sav'), name: String(fd.get('name')).trim(),
+        targetAmount: toIntRupiah(fd.get('target')), currentAmount: toIntRupiah(fd.get('current')),
+        targetDate: fd.get('targetDate') || null
+      });
+      renderSavings();
+    });
+    document.querySelectorAll('[data-add-sav]').forEach((b) => b.addEventListener('click', async () => {
+      const g = goals.find((x) => x.id === b.dataset.addSav);
+      const val = prompt(`Tambah saldo untuk ${g.name} (Rp):`, '100000');
+      if (!val) return;
+      g.currentAmount = toIntRupiah(g.currentAmount) + toIntRupiah(val);
+      await DB.dbPut('savings_goals', g);
+      renderSavings();
+    }));
+    document.querySelectorAll('[data-del-sav]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('Hapus target ini?')) return;
+      await DB.dbDelete('savings_goals', b.dataset.delSav);
+      renderSavings();
+    }));
+  }
+
+  /* ==================== 7. UTANG & PIUTANG ==================== */
+  async function renderDebts() {
+    const items = await DB.dbGetAll('debts');
+    document.getElementById('page-content').innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 10px;">Catat Utang / Piutang</h3>
+        <form id="debt-form" class="form-grid">
+          <div class="field"><label>Jenis</label><select name="kind"><option value="debt">Utang (Saya berutang)</option><option value="receivable">Piutang (Orang berutang ke saya)</option></select></div>
+          <div class="field"><label>Nama Pihak</label><input name="party" required placeholder="Nama teman / lembaga" /></div>
+          <div class="field"><label>Nominal (Rp)</label><input type="number" name="amount" required min="1" /></div>
+          <div class="field"><label>Jatuh Tempo</label><input type="date" name="dueDate" value="${getTodayISO()}" /></div>
+          <div class="field full"><button type="submit" class="btn btn-primary">+ Simpan</button></div>
+        </form>
+      </div>
+      <div class="card table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Jenis</th><th>Pihak</th><th>Sisa</th><th>Tempo</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody>
+            ${items.length ? items.map((d) => `
+              <tr>
+                <td><span class="badge ${d.kind === 'debt' ? 'badge-expense' : 'badge-income'}">${d.kind === 'debt' ? 'Utang' : 'Piutang'}</span></td>
+                <td>${escHtml(d.party)}</td>
+                <td style="font-weight:800;">${formatRp(d.remainingAmount)}</td>
+                <td>${formatDateID(d.dueDate)}</td>
+                <td>${d.status === 'paid' ? 'LUNAS' : 'Aktif'}</td>
+                <td>
+                  ${d.status !== 'paid' ? `<button class="btn btn-sm btn-primary" data-pay-debt="${d.id}">Lunasi</button>` : ''}
+                  <button class="btn btn-sm btn-danger" data-del-debt="${d.id}">Hapus</button>
+                </td>
+              </tr>
+            `).join('') : `<tr><td colspan="6" class="empty-state">Belum ada catatan utang/piutang.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+    document.getElementById('debt-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const amt = toIntRupiah(fd.get('amount'));
+      await DB.dbPut('debts', {
+        id: uid('debt'), kind: fd.get('kind'), party: String(fd.get('party')).trim(),
+        totalAmount: amt, remainingAmount: amt, dueDate: fd.get('dueDate'), status: 'active'
+      });
+      renderDebts();
+    });
+    document.querySelectorAll('[data-pay-debt]').forEach((b) => b.addEventListener('click', async () => {
+      const d = items.find((x) => x.id === b.dataset.payDebt);
+      if (!d) return;
+      d.remainingAmount = 0; d.status = 'paid';
+      await DB.dbPut('debts', d);
+      renderDebts();
+    }));
+    document.querySelectorAll('[data-del-debt]').forEach((b) => b.addEventListener('click', async () => {
+      await DB.dbDelete('debts', b.dataset.delDebt);
+      renderDebts();
+    }));
+  }
+
+  /* ==================== 8. ANGGARAN ==================== */
+  async function renderBudgets() {
+    const month = getCurrentMonthISO();
+    const [budgets, cats, txs] = await Promise.all([DB.dbGetAll('budgets'), DB.dbGetAll('categories'), DB.dbGetAll('transactions')]);
+    const expCats = cats.filter((c) => c.type === 'expense');
+    const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
+
+    const usedMap = {};
+    txs.forEach((t) => {
+      if (t.type === 'expense' && String(t.date || '').startsWith(month)) {
+        usedMap[t.categoryId] = (usedMap[t.categoryId] || 0) + toIntRupiah(t.amount);
+      }
+    });
+
+    const curBudgets = budgets.filter((b) => b.month === month);
+    document.getElementById('page-content').innerHTML = `
+      <div class="card" style="margin-bottom:14px;">
+        <h3 style="margin:0 0 10px;">Atur Anggaran Bulan Ini (${month})</h3>
+        <form id="bud-form" class="form-grid">
+          <div class="field"><label>Kategori Pengeluaran</label>
+            <select name="categoryId">${expCats.map((c) => `<option value="${c.id}">${escHtml(c.name)}</option>`).join('')}</select>
+          </div>
+          <div class="field"><label>Batas Anggaran (Rp)</label><input type="number" name="limitAmount" required min="1" /></div>
+          <div class="field full"><button type="submit" class="btn btn-primary">Simpan Anggaran</button></div>
+        </form>
+      </div>
+      <div class="two-col">
+        ${curBudgets.length ? curBudgets.map((b) => {
+          const used = usedMap[b.categoryId] || 0;
+          const pct = Math.min(100, Math.round((used / Math.max(1, toIntRupiah(b.limitAmount))) * 100));
+          const cls = pct >= 100 ? 'danger' : pct >= 80 ? 'warn' : '';
+          return `
+            <div class="card">
+              <div style="display:flex; justify-content:space-between;"><strong>${escHtml(catMap[b.categoryId] || '-')}</strong><span>${pct}%</span></div>
+              <div style="font-size:13px; margin:6px 0;">Terpakai: <b>${formatRp(used)}</b> / ${formatRp(b.limitAmount)}</div>
+              <div class="progress"><span class="${cls}" style="width:${pct}%"></span></div>
+            </div>
+          `;
+        }).join('') : `<div class="card empty-state" style="grid-column:1/-1;">Belum ada anggaran untuk bulan ini.</div>`}
+      </div>
+    `;
+    document.getElementById('bud-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const catId = fd.get('categoryId');
+      await DB.dbPut('budgets', { id: `bud-${month}-${catId}`, month, categoryId: catId, limitAmount: toIntRupiah(fd.get('limitAmount')) });
+      showToast('Anggaran disimpan.', 'success');
+      renderBudgets();
+    });
+  }
+
+  /* ==================== 9. KALENDER ==================== */
+  async function renderCalendar() {
+    const [installments, vehicles, debts] = await Promise.all([DB.dbGetAll('installments'), DB.dbGetAll('vehicles'), DB.dbGetAll('debts')]);
+    const events = [
+      ...installments.filter((i) => i.status !== 'paid').map((i) => ({ date: i.dueDate, type: 'Cicilan', label: `${i.name} (${formatRp(i.monthlyAmount)})` })),
+      ...vehicles.filter((v) => v.nextDate).map((v) => ({ date: v.nextDate, type: 'Servis', label: `Servis ${v.name}` })),
+      ...debts.filter((d) => d.status !== 'paid' && d.dueDate).map((d) => ({ date: d.dueDate, type: d.kind === 'debt' ? 'Utang' : 'Piutang', label: `${d.party} (${formatRp(d.remainingAmount)})` }))
+    ].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+    document.getElementById('page-content').innerHTML = `
+      <div class="card">
+        <h3 style="margin:0 0 12px;">Agenda Keuangan Terdekat</h3>
+        ${events.length ? events.map((ev) => `
+          <div style="display:flex; justify-content:space-between; padding:10px; border-bottom:1.5px solid var(--border);">
+            <div><strong>${escHtml(ev.label)}</strong><div style="font-size:12px; color:var(--text-muted);">${ev.type}</div></div>
+            <span class="badge badge-warn">${formatDateID(ev.date)}</span>
+          </div>
+        `).join('') : `<div class="empty-state">Tidak ada jadwal cicilan, servis, atau jatuh tempo terdekat.</div>`}
+      </div>
+    `;
+  }
+
+  /* ==================== 10. ASISTEN AI ==================== */
+  async function renderAI() {
+    const el = document.getElementById('page-content');
+    el.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0;">Asisten Keuangan Gemini AI</h3>
+          <button class="btn btn-sm btn-danger" id="ai-clear">Hapus Riwayat</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+          <button class="btn btn-sm" data-qp="Berapa pengeluaran saya bulan ini dan kategori terbesarnya?">Pengeluaran bulan ini</button>
+          <button class="btn btn-sm" data-qp="Apakah kondisi keuangan saya sehat?">Cek kesehatan keuangan</button>
+          <button class="btn btn-sm" data-qp="Berikan saran penghematan berdasarkan data saya.">Saran hemat</button>
+        </div>
+        <div class="chat-box" id="ai-chat-box"></div>
+        <form id="ai-form" style="display:flex; gap:8px;">
+          <input id="ai-input" placeholder="Tanyakan tentang keuangan Anda..." style="flex:1; padding:10px; border:2px solid var(--border); border-radius:12px; font-family:inherit;" />
+          <button type="submit" class="btn btn-primary" id="ai-send">Kirim</button>
+        </form>
+      </div>
+    `;
+
+    const drawChat = () => {
+      const box = document.getElementById('ai-chat-box');
+      if (!aiChatHistory.length) {
+        box.innerHTML = `<div class="empty-state">Mulai percakapan dengan Asisten Gemini AI. Pertanyaan akan dianalisis berdasarkan data aktual di perangkat Anda (tanpa PIN).</div>`;
+        return;
+      }
+      box.innerHTML = aiChatHistory.map((m) => `<div class="chat-msg ${m.role}">${escHtml(m.text)}</div>`).join('');
+      box.scrollTop = box.scrollHeight;
+    };
+    drawChat();
+
+    const sendMsg = async (text) => {
+      const clean = text.trim();
+      if (!clean) return;
+      const sendBtn = document.getElementById('ai-send');
+      const userMsg = { id: uid('ai'), role: 'user', text: clean, createdAt: new Date().toISOString() };
+      aiChatHistory.push(userMsg);
+      await DB.dbPut('ai_history', userMsg);
+      drawChat();
+      sendBtn.disabled = true; sendBtn.textContent = '...';
+
+      try {
+        const res = await AI.askAI(clean, aiChatHistory.slice(0, -1));
+        const modelMsg = { id: uid('ai'), role: 'model', text: res.reply, createdAt: new Date().toISOString() };
+        aiChatHistory.push(modelMsg);
+        await DB.dbPut('ai_history', modelMsg);
+      } catch (err) {
+        const errMsg = { id: uid('ai'), role: 'model', text: `⚠️ ${err.message}`, createdAt: new Date().toISOString() };
+        aiChatHistory.push(errMsg);
+        showToast(err.message, 'error');
+      } finally {
+        sendBtn.disabled = false; sendBtn.textContent = 'Kirim';
+        drawChat();
+      }
+    };
+
+    document.getElementById('ai-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('ai-input');
+      const txt = inp.value; inp.value = '';
+      sendMsg(txt);
+    });
+    document.querySelectorAll('[data-qp]').forEach((b) => b.addEventListener('click', () => sendMsg(b.dataset.qp)));
+    document.getElementById('ai-clear').addEventListener('click', async () => {
+      if (!confirm('Hapus semua riwayat chat AI?')) return;
+      await DB.dbClear('ai_history');
+      aiChatHistory = [];
+      drawChat();
+    });
+  }
+
+  /* ==================== 11. LAPORAN PDF ==================== */
+  async function renderReports() {
+    document.getElementById('page-content').innerHTML = `
+      <div class="card">
+        <h3 style="margin:0 0 10px;">Export Laporan PDF</h3>
+        <form id="pdf-form" class="form-grid">
+          <div class="field"><label>Dari Tanggal</label><input type="date" name="from" value="${getCurrentMonthISO()}-01" required /></div>
+          <div class="field"><label>Sampai Tanggal</label><input type="date" name="to" value="${getTodayISO()}" required /></div>
+          <div class="field full"><button type="submit" class="btn btn-primary">📄 Unduh Laporan PDF</button></div>
+        </form>
+      </div>
+    `;
+    document.getElementById('pdf-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const from = fd.get('from'); const to = fd.get('to');
+      const [txs, cats] = await Promise.all([DB.dbGetAll('transactions'), DB.dbGetAll('categories')]);
+      const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
+      const filtered = txs.filter((t) => t.date >= from && t.date <= to).sort((a, b) => a.date.localeCompare(b.date));
+
+      let inc = 0, exp = 0;
+      const rows = filtered.map((t) => {
+        if (t.type === 'income') inc += toIntRupiah(t.amount);
+        if (t.type === 'expense') exp += toIntRupiah(t.amount);
+        return [formatDateID(t.date), t.type === 'income' ? 'Masuk' : t.type === 'expense' ? 'Keluar' : 'Transfer', catMap[t.categoryId] || 'Transfer', t.note || '-', formatRp(t.amount)];
+      });
+      PDF.generatePDFReport({
+        title: 'Laporan Transaksi',
+        periodLabel: `${formatDateID(from)} s/d ${formatDateID(to)}`,
+        summary: { 'Total Pemasukan': formatRp(inc), 'Total Pengeluaran': formatRp(exp), 'Arus Kas Bersih': formatRp(inc - exp) },
+        headers: ['Tanggal', 'Jenis', 'Kategori', 'Catatan', 'Nominal'],
+        rows,
+        filename: `IAN-Finance-${from}-${to}.pdf`
+      });
+    });
+  }
+
+  /* ==================== 12. PENGATURAN ==================== */
+  async function renderSettings() {
+    const endpoint = await AI.getAIEndpoint();
+    document.getElementById('page-content').innerHTML = `
+      <div class="two-col">
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Backend Gemini AI (Cloudflare Worker)</h3>
+          <div class="field" style="margin-bottom:8px;">
+            <label>URL Endpoint Worker</label>
+            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="https://nama-worker.workers.dev" />
+          </div>
+          <div style="display:flex; gap:8px; margin-bottom:8px;">
+            <button class="btn btn-primary btn-sm" id="btn-save-ai">Simpan</button>
+            <button class="btn btn-info btn-sm" id="btn-test-ai">Uji Koneksi</button>
+          </div>
+          <div id="ai-status" style="font-size:12.5px; font-weight:700;">Status: Belum diuji</div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Ganti PIN Keamanan</h3>
+          <form id="pin-change-form" class="form-grid">
+            <div class="field full"><label>PIN Baru (6 digit)</label><input type="password" inputmode="numeric" maxlength="6" name="newPin" required /></div>
+            <div class="field full"><button type="submit" class="btn btn-warn">Simpan PIN Baru</button></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Backup & Restore (JSON)</h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="btn-export-json">⬇️ Export JSON</button>
+            <label class="btn btn-sm" style="cursor:pointer;">⬆️ Import JSON<input type="file" id="inp-import-json" accept="application/json" hidden /></label>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-save-ai').addEventListener('click', async () => {
+      await AI.setAIEndpoint(document.getElementById('set-ai-url').value);
+      showToast('Endpoint AI disimpan.', 'success');
+    });
+    document.getElementById('btn-test-ai').addEventListener('click', async () => {
+      const statusEl = document.getElementById('ai-status');
+      statusEl.textContent = 'Menguji koneksi...';
+      const res = await AI.testAIConnection(document.getElementById('set-ai-url').value);
+      statusEl.textContent = res.ok ? `✅ Connected (${res.model})` : `❌ Gagal: ${res.error}`;
+      statusEl.style.color = res.ok ? 'var(--income)' : 'var(--expense)';
+    });
+    document.getElementById('pin-change-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await SEC.setPin(new FormData(e.target).get('newPin'));
+        e.target.reset();
+        showToast('PIN berhasil diperbarui!', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    document.getElementById('btn-export-json').addEventListener('click', async () => {
+      const dump = await DB.exportAllData();
+      downloadFile(`ian-finance-backup-${getTodayISO()}.json`, JSON.stringify(dump, null, 2));
+      showToast('Backup JSON berhasil diunduh.', 'success');
+    });
+    document.getElementById('inp-import-json').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!confirm('Menimpa data saat ini dengan file backup? (PIN tidak akan tertimpa)')) return;
+      try {
+        const text = await file.text();
+        await DB.importAllData(JSON.parse(text));
+        showToast('Restore berhasil!', 'success');
+        navigate('dashboard');
+      } catch (err) {
+        showToast(`Gagal restore: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

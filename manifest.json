@@ -1,0 +1,18 @@
+{
+  "name": "IAN Finance — Smart Personal Finance Assistant",
+  "short_name": "IAN Finance",
+  "description": "Manajemen keuangan pribadi modern, aman, responsif dengan Asisten AI Gemini.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FFFDF5",
+  "theme_color": "#C8E6C9",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23C8E6C9' stroke='%23292929' stroke-width='10'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='88' font-family='sans-serif' font-weight='800' fill='%23292929'%3EIF%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
