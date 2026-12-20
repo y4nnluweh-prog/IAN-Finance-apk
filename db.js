@@ -144,29 +144,34 @@ async function importAllData(dump) {
 
 const DEFAULT_CATEGORIES = [
   // Pemasukan
-  { id: 'cat-in-gaji', name: 'Gaji', type: 'income' },
-  { id: 'cat-in-bonus', name: 'Bonus', type: 'income' },
-  { id: 'cat-in-bisnis', name: 'Bisnis', type: 'income' },
-  { id: 'cat-in-hadiah', name: 'Hadiah', type: 'income' },
-  { id: 'cat-in-invest', name: 'Investasi', type: 'income' },
+  { id: 'cat-in-gaji', name: 'Gaji / Uang Saku', type: 'income' },
+  { id: 'cat-in-bonus', name: 'Bonus / THR', type: 'income' },
+  { id: 'cat-in-bisnis', name: 'Usaha / Jualan', type: 'income' },
+  { id: 'cat-in-hadiah', name: 'Hadiah / Dikasih', type: 'income' },
   { id: 'cat-in-lain', name: 'Lainnya', type: 'income' },
-  // Pengeluaran
-  { id: 'cat-out-makan', name: 'Makanan', type: 'expense' },
-  { id: 'cat-out-trans', name: 'Transportasi', type: 'expense' },
-  { id: 'cat-out-belanja', name: 'Belanja', type: 'expense' },
-  { id: 'cat-out-tagihan', name: 'Tagihan', type: 'expense' },
-  { id: 'cat-out-sehat', name: 'Kesehatan', type: 'expense' },
-  { id: 'cat-out-didik', name: 'Pendidikan', type: 'expense' },
-  { id: 'cat-out-hibur', name: 'Hiburan', type: 'expense' },
-  { id: 'cat-out-rumah', name: 'Kebutuhan Rumah', type: 'expense' },
-  { id: 'cat-out-kdr', name: 'Kendaraan', type: 'expense' },
-  { id: 'cat-out-cicil', name: 'Cicilan', type: 'expense' },
+  // Pengeluaran (sehari-hari)
+  { id: 'cat-out-makan', name: 'Makan & Minum', type: 'expense' },
+  { id: 'cat-out-jajan', name: 'Jajan / Ngemil', type: 'expense' },
+  { id: 'cat-out-trans', name: 'Transportasi / Bensin', type: 'expense' },
+  { id: 'cat-out-kuota', name: 'Pulsa / Kuota / Wifi', type: 'expense' },
+  { id: 'cat-out-belanja', name: 'Belanja Harian', type: 'expense' },
+  { id: 'cat-out-tagihan', name: 'Tagihan / Listrik', type: 'expense' },
+  { id: 'cat-out-hibur', name: 'Hiburan / Nongkrong', type: 'expense' },
+  { id: 'cat-out-sehat', name: 'Kesehatan / Obat', type: 'expense' },
+  { id: 'cat-out-didik', name: 'Sekolah / Pendidikan', type: 'expense' },
+  { id: 'cat-out-kdr', name: 'Servis Kendaraan', type: 'expense' },
+  { id: 'cat-out-cicil', name: 'Cicilan / Utang', type: 'expense' },
   { id: 'cat-out-lain', name: 'Lainnya', type: 'expense' }
 ];
 
 async function seedDefaultsIfNeeded() {
   const existingCats = await dbGetAll('categories');
   if (existingCats.length === 0) {
+    for (const c of DEFAULT_CATEGORIES) {
+      await dbPut('categories', c);
+    }
+  } else {
+    // Sinkronkan nama/kategori sehari-hari baru tanpa menghapus data transaksi
     for (const c of DEFAULT_CATEGORIES) {
       await dbPut('categories', c);
     }
