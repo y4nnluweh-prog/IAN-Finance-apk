@@ -143,6 +143,23 @@
     document.getElementById('btn-lock-now').addEventListener('click', lockApp);
     document.getElementById('btn-quick-tx').addEventListener('click', () => openTransactionModal());
 
+    // Hamburger Menu / Navigation Drawer
+    const sidebar = document.querySelector('.sidebar');
+    const drawerBackdrop = document.getElementById('drawer-backdrop');
+    const openDrawer = () => {
+      sidebar?.classList.add('drawer-open');
+      drawerBackdrop?.classList.remove('hidden');
+    };
+    const closeDrawer = () => {
+      sidebar?.classList.remove('drawer-open');
+      drawerBackdrop?.classList.add('hidden');
+    };
+    document.getElementById('btn-menu-drawer')?.addEventListener('click', openDrawer);
+    drawerBackdrop?.addEventListener('click', closeDrawer);
+    document.querySelectorAll('#sidebar-nav button').forEach((btn) => {
+      btn.addEventListener('click', closeDrawer);
+    });
+
     document.getElementById('modal-backdrop').addEventListener('click', (e) => {
       if (e.target.id === 'modal-backdrop') closeModal();
     });
@@ -369,9 +386,7 @@
         </div>
         <div class="field" id="tx-cat-wrap">
           <label>Kategori</label>
-          <select name="categoryId">
-            ${categories.map((c) => `<option value="${c.id}" ${editTx?.categoryId === c.id ? 'selected' : ''}>${escHtml(c.name)} (${c.type === 'income' ? 'Masuk' : 'Keluar'})</option>`).join('')}
-          </select>
+          <select name="categoryId" id="tx-cat-select"></select>
         </div>
         <div class="field">
           <label>Akun Sumber</label>
@@ -387,7 +402,7 @@
         </div>
         <div class="field full">
           <label>Catatan</label>
-          <input type="text" name="note" value="${escHtml(editTx?.note || '')}" placeholder="Contoh: Makan siang / Gaji bulan ini" />
+          <input type="text" name="note" value="${escHtml(editTx?.note || '')}" placeholder="Contoh: Makan siang / Jajan / Gaji" />
         </div>
         <div class="field full" style="flex-direction:row; justify-content:flex-end; gap:8px; margin-top:6px;">
           <button type="button" class="btn" id="tx-cancel">Batal</button>
@@ -396,10 +411,17 @@
       </form>
     `);
 
+    const catSelect = document.getElementById('tx-cat-select');
     const syncTypeUI = () => {
       const t = document.getElementById('tx-type').value;
       document.getElementById('tx-cat-wrap').classList.toggle('hidden', t === 'transfer');
       document.getElementById('tx-to-acc-wrap').classList.toggle('hidden', t !== 'transfer');
+      if (t !== 'transfer' && catSelect) {
+        const filtered = categories.filter((c) => c.type === t);
+        catSelect.innerHTML = filtered
+          .map((c) => `<option value="${c.id}" ${editTx?.categoryId === c.id ? 'selected' : ''}>${escHtml(c.name)}</option>`)
+          .join('');
+      }
     };
     document.getElementById('tx-type').addEventListener('change', syncTypeUI);
     syncTypeUI();
