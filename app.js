@@ -48,7 +48,7 @@
     layoutTopbarActions();
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
-    ensureBottomCenterScanButton();
+    await ensureBottomCenterScanButton();
     bindGlobalEvents();
     await initPinScreen();
     await refreshNotifications(false);
@@ -79,6 +79,14 @@
 
   function getProfileInitials(name) {
     return (name || 'IF').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || 'IF';
+  }
+
+  function renderProfileAvatarBadge(profile, size = 24, fontSize = 10) {
+    const initials = getProfileInitials(profile?.name);
+    if (profile?.avatarDataUrl) {
+      return `<img src="${profile.avatarDataUrl}" alt="Foto Profil" style="width:${size}px; height:${size}px; border-radius:999px; object-fit:cover; border:1.8px solid var(--border); flex-shrink:0; display:block;" />`;
+    }
+    return `<span style="width:${size}px; height:${size}px; border-radius:999px; background:var(--mint); color:var(--pastel-ink); border:1.8px solid var(--border); flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; font-size:${fontSize}px; font-weight:800; line-height:1;">${escHtml(initials)}</span>`;
   }
 
   async function syncSidebarProfileDock() {
@@ -113,7 +121,6 @@
     }
 
     const profile = await getUserProfile();
-    const initials = getProfileInitials(profile.name);
     const active = currentPage === 'settings';
 
     profileBtn.style.display = 'flex';
@@ -129,10 +136,7 @@
     profileBtn.style.fontWeight = '800';
     profileBtn.style.textAlign = 'left';
 
-    const avatarMarkup = profile.avatarDataUrl
-      ? `<img src="${profile.avatarDataUrl}" alt="Foto Profil" style="width:24px; height:24px; border-radius:999px; object-fit:cover; border:1.8px solid var(--border); flex-shrink:0; display:block;" />`
-      : `<span style="width:24px; height:24px; border-radius:999px; background:var(--mint); color:var(--pastel-ink); border:1.8px solid var(--border); flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:800;">${escHtml(initials)}</span>`;
-
+    const avatarMarkup = renderProfileAvatarBadge(profile, 24, 10);
     profileBtn.innerHTML = `${avatarMarkup}<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Profil</span>`;
   }
 
@@ -332,9 +336,12 @@
   }
 
   /* ==================== BOTTOM CENTER FAB (SCAN STRUK) ==================== */
-  function ensureBottomCenterScanButton() {
+  async function ensureBottomCenterScanButton() {
     const pageContent = document.getElementById('page-content');
     if (pageContent) pageContent.style.paddingBottom = '98px';
+
+    const profile = await getUserProfile();
+    const dockAvatar = renderProfileAvatarBadge(profile, 20, 8.5);
 
     let dock = document.getElementById('ian-scan-dock');
     if (!dock) {
@@ -375,12 +382,20 @@
           <span>Laporan</span>
         </button>
         <button type="button" class="dock-nav-btn" data-dock-page="settings" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
-          <span style="font-size:14px; line-height:1;">👤</span>
+          <span class="dock-profile-avatar" style="display:inline-flex; align-items:center; justify-content:center;">${dockAvatar}</span>
           <span>Profil</span>
         </button>
       `;
 
       document.body.appendChild(dock);
+    } else {
+      const profileDockBtn = dock.querySelector('[data-dock-page="settings"]');
+      if (profileDockBtn) {
+        profileDockBtn.innerHTML = `
+          <span class="dock-profile-avatar" style="display:inline-flex; align-items:center; justify-content:center;">${dockAvatar}</span>
+          <span>Profil</span>
+        `;
+      }
     }
 
     dock.querySelectorAll('[data-dock-page]').forEach((btn) => {
@@ -1017,13 +1032,13 @@
     }
   }
 
-  function unlockApp() {
+  async function unlockApp() {
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
     renameSettingsNavToProfile();
-    syncSidebarProfileDock();
-    ensureBottomCenterScanButton();
+    await syncSidebarProfileDock();
+    await ensureBottomCenterScanButton();
     syncScanDockVisibility();
     resetIdleTimer();
     navigate(currentPage);
@@ -1083,6 +1098,7 @@
       sidebar?.classList.add('drawer-open');
       drawerBackdrop?.classList.remove('hidden');
       syncSidebarProfileDock();
+      ensureBottomCenterScanButton().catch(() => {});
       syncScanDockVisibility();
     };
     const closeDrawer = () => {
@@ -1237,7 +1253,7 @@
     layoutTopbarActions();
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
-    ensureBottomCenterScanButton();
+    await ensureBottomCenterScanButton();
     syncScanDockVisibility();
 
     switch (page) {
@@ -2558,6 +2574,7 @@
         const current = await getUserProfile();
         await saveUserProfile({ ...current, avatarDataUrl: pendingAvatar });
         await syncSidebarProfileDock();
+        await ensureBottomCenterScanButton();
         showToast('Foto profil diperbarui!', 'success');
         renderSettings();
       } catch (err) {
@@ -2570,6 +2587,7 @@
       await saveUserProfile({ ...current, avatarDataUrl: '' });
       pendingAvatar = '';
       await syncSidebarProfileDock();
+      await ensureBottomCenterScanButton();
       showToast('Foto profil dihapus.', 'success');
       renderSettings();
     });
@@ -2587,6 +2605,7 @@
         avatarDataUrl: pendingAvatar
       });
       await syncSidebarProfileDock();
+      await ensureBottomCenterScanButton();
       showToast('Profil berhasil disimpan!', 'success');
       renderSettings();
     });
