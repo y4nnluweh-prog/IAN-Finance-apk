@@ -1127,7 +1127,11 @@
       <div class="card card-mint" style="margin-bottom:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
         <div style="flex:1; min-width:0;">
           <div id="dash-greeting-text" style="font-size:15px; font-weight:800; line-height:1.25;">${icon} ${escHtml(greeting)}, Kak!</div>
-          <div style="font-size:12px; color:var(--text-muted); margin-top:4px; line-height:1.45;">${escHtml(DASHBOARD_DESC)}</div>
+          <div style="display:flex; align-items:center; gap:8px; margin:7px 0;">
+            <span style="font-size:10px; font-weight:800; padding:2px 8px; border:2px solid var(--border); border-radius:999px; background:var(--surface); box-shadow:0 2px 0 var(--border); white-space:nowrap;">INFO APLIKASI</span>
+            <div style="height:2px; flex:1; background:var(--border); border-radius:999px;"></div>
+          </div>
+          <div style="font-size:12px; color:var(--text-muted); line-height:1.45;">${escHtml(DASHBOARD_DESC)}</div>
         </div>
         <div id="dash-analog-clock" style="flex-shrink:0; padding:2px;">${renderAnalogClockSVG(clock)}</div>
       </div>
