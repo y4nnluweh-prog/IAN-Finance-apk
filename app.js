@@ -218,48 +218,67 @@
     }
   }
 
+  /* ==================== BOTTOM CENTER FAB (SCAN STRUK) ==================== */
   function ensureBottomCenterScanButton() {
     const pageContent = document.getElementById('page-content');
-    if (pageContent) pageContent.style.paddingBottom = '88px';
+    if (pageContent) pageContent.style.paddingBottom = '98px';
 
-    if (document.getElementById('ian-scan-dock')) {
-      syncScanDockVisibility();
-      return;
+    let dock = document.getElementById('ian-scan-dock');
+    if (!dock) {
+      dock = document.createElement('nav');
+      dock.id = 'ian-scan-dock';
+      dock.setAttribute('aria-label', 'Navigasi Cepat & Scan Struk');
+      dock.style.position = 'fixed';
+      dock.style.left = '50%';
+      dock.style.bottom = 'calc(10px + env(safe-area-inset-bottom, 0px))';
+      dock.style.transform = 'translateX(-50%)';
+      dock.style.width = 'min(460px, calc(100vw - 20px))';
+      dock.style.zIndex = '940';
+      dock.style.display = 'none';
+      dock.style.alignItems = 'center';
+      dock.style.justifyContent = 'space-between';
+      dock.style.gap = '6px';
+      dock.style.padding = '7px 10px';
+      dock.style.borderRadius = '22px';
+      dock.style.border = '2.5px solid var(--border)';
+      dock.style.background = 'var(--surface)';
+      dock.style.boxShadow = '0 4px 0 var(--border)';
+
+      dock.innerHTML = `
+        <button type="button" class="dock-nav-btn" data-dock-page="dashboard" style="flex:1; min-width:0; border:2px solid var(--border); border-radius:14px; background:var(--lavender); color:var(--pastel-ink); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; box-shadow:0 2px 0 var(--border);">
+          <span style="font-size:14px; line-height:1;">🏠</span>
+          <span>Home</span>
+        </button>
+        <button type="button" class="dock-nav-btn" data-dock-page="transactions" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
+          <span style="font-size:14px; line-height:1;">✦</span>
+          <span>Transaksi</span>
+        </button>
+        <button type="button" id="btn-scan-receipt" title="Scan Struk Belanja" style="flex:0 0 auto; min-width:86px; height:52px; margin-top:-22px; border:2.5px solid var(--border); border-radius:999px; background:var(--mint); color:var(--pastel-ink); padding:0 14px; font-family:inherit; font-size:11px; font-weight:800; display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:pointer; box-shadow:0 4px 0 var(--border); white-space:nowrap;">
+          <span style="font-size:16px; line-height:1;">📷</span>
+          <span>Scan Struk</span>
+        </button>
+        <button type="button" class="dock-nav-btn" data-dock-page="reports" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
+          <span style="font-size:14px; line-height:1;">📄</span>
+          <span>Laporan</span>
+        </button>
+        <button type="button" class="dock-nav-btn" data-dock-page="settings" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
+          <span style="font-size:14px; line-height:1;">⚙️</span>
+          <span>Setelan</span>
+        </button>
+      `;
+
+      document.body.appendChild(dock);
     }
 
-    const dock = document.createElement('div');
-    dock.id = 'ian-scan-dock';
-    dock.style.position = 'fixed';
-    dock.style.left = '50%';
-    dock.style.bottom = 'calc(14px + env(safe-area-inset-bottom, 0px))';
-    dock.style.transform = 'translateX(-50%)';
-    dock.style.zIndex = '940';
-    dock.style.display = 'none';
-    dock.style.alignItems = 'center';
-    dock.style.gap = '6px';
-    dock.style.padding = '5px';
-    dock.style.borderRadius = '999px';
-    dock.style.border = '2px solid var(--border)';
-    dock.style.background = 'var(--surface)';
-    dock.style.boxShadow = '0 4px 0 var(--border)';
+    dock.querySelectorAll('[data-dock-page]').forEach((btn) => {
+      const active = btn.dataset.dockPage === currentPage;
+      btn.style.background = active ? 'var(--lavender)' : 'transparent';
+      btn.style.color = active ? 'var(--pastel-ink)' : 'var(--text)';
+      btn.style.borderColor = active ? 'var(--border)' : 'transparent';
+      btn.style.boxShadow = active ? '0 2px 0 var(--border)' : 'none';
+      btn.style.fontWeight = active ? '800' : '700';
+    });
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'btn-scan-receipt';
-    btn.className = 'btn btn-primary';
-    btn.title = 'Scan Struk Belanja';
-    btn.style.borderRadius = '999px';
-    btn.style.padding = '8px 16px';
-    btn.style.fontSize = '12.5px';
-    btn.style.fontWeight = '800';
-    btn.style.whiteSpace = 'nowrap';
-    btn.style.display = 'inline-flex';
-    btn.style.alignItems = 'center';
-    btn.style.gap = '6px';
-    btn.innerHTML = `📷 <span>Scan Struk</span>`;
-
-    dock.appendChild(btn);
-    document.body.appendChild(dock);
     syncScanDockVisibility();
   }
 
@@ -275,7 +294,7 @@
       (!pinEl || pinEl.classList.contains('hidden'));
     const isModalOpen = Boolean(modalEl) && !modalEl.classList.contains('hidden');
     const show = isUnlocked && !isModalOpen && currentPage === 'dashboard';
-    dock.style.display = show ? 'inline-flex' : 'none';
+    dock.style.display = show ? 'flex' : 'none';
   }
 
   function resetIdleTimer() {
@@ -458,7 +477,7 @@
         <canvas id="scan-canvas" class="hidden"></canvas>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
-        <button type="button" class="btn btn-primary" id="btn-capture-scan">📸 Scan & Input Otomatis</button>
+        <button type="button" class="btn btn-primary" id="btn-capture-scan">📷 Scan & Input Otomatis</button>
         <label class="btn btn-sm" style="cursor:pointer;">
           🖼️ Kamera / Galeri
           <input type="file" id="inp-scan-file" accept="image/*" capture="environment" hidden />
@@ -878,6 +897,7 @@
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
+    ensureBottomCenterScanButton();
     syncScanDockVisibility();
     resetIdleTimer();
     navigate(currentPage);
@@ -918,6 +938,11 @@
       }
       if (e.target.closest('#btn-scan-receipt')) {
         openReceiptScannerModal();
+        return;
+      }
+      const dockBtn = e.target.closest('[data-dock-page]');
+      if (dockBtn?.dataset.dockPage) {
+        navigate(dockBtn.dataset.dockPage);
       }
     });
 
@@ -959,13 +984,21 @@
 
   /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
-    const cleaned = String(raw || '')
+    const slopPhrases = [
+      /^(tentu saja| tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
+    ];
+    let cleaned = String(raw || '')
       .replace(/\*\*/g, '')
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
       .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, '').trim())
       .replace(/\n{3,}/g, '\n\n')
       .trim();
+
+    slopPhrases.forEach((rx) => {
+      cleaned = cleaned.replace(rx, '');
+    });
+    cleaned = cleaned.trim();
 
     if (!cleaned) {
       return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
@@ -1068,6 +1101,7 @@
     };
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
     layoutTopbarActions();
+    ensureBottomCenterScanButton();
     syncScanDockVisibility();
 
     switch (page) {
@@ -1921,7 +1955,7 @@
     });
   }
 
-  /* ==================== 11. LAPORAN PDF (CENTERED FULL-GRID + COLORED COLS + WATERMARK) ==================== */
+  /* ==================== 11. LAPORAN PDF ==================== */
   function toPdfAscii(str) {
     return String(str ?? '')
       .replace(/→/g, '->')
