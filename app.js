@@ -143,7 +143,6 @@
     document.getElementById('btn-lock-now').addEventListener('click', lockApp);
     document.getElementById('btn-quick-tx').addEventListener('click', () => openTransactionModal());
 
-    // Hamburger Menu / Navigation Drawer
     const sidebar = document.querySelector('.sidebar');
     const drawerBackdrop = document.getElementById('drawer-backdrop');
     const openDrawer = () => {
@@ -1099,7 +1098,7 @@
     });
   }
 
-  /* ==================== 11. LAPORAN PDF (FULL GRID + SEPARATOR + WATERMARK) ==================== */
+  /* ==================== 11. LAPORAN PDF (CENTERED FULL-GRID + COLORED COLS + WATERMARK) ==================== */
   function toPdfAscii(str) {
     return String(str ?? '')
       .replace(/→/g, '->')
@@ -1140,17 +1139,16 @@
   }
 
   function buildStructuredPdfBlob({ title, periodLabel, summary, headers, rows, netCashflow }) {
-    const pageW = 595.28; // A4 portrait
+    const pageW = 595.28;
     const pageH = 841.89;
-    const marginX = 40;
-    const marginTop = 42;
-    const marginBottom = 44;
-    const usableW = pageW - marginX * 2; // 515.28
+    const marginX = 36;
+    const marginTop = 38;
+    const marginBottom = 42;
+    const usableW = pageW - marginX * 2; // 523.28
 
-    // Total tepat = 515.28 (Tanggal, Jenis, Kategori, Akun, Catatan, Nominal)
-    const colWidths = [64, 50, 86, 76, 145.28, 94];
-    const colAlign = ['left', 'left', 'left', 'left', 'left', 'right'];
-    const colMaxChars = [11, 8, 13, 12, 23, 15];
+    // Total tepat = 523.28 (Tanggal, Jenis, Kategori, Akun, Catatan, Nominal)
+    const colWidths = [68, 56, 92, 76, 133.28, 102];
+    const colMaxChars = [11, 8, 14, 12, 21, 15];
 
     const pages = [];
     let ops = '';
@@ -1161,31 +1159,35 @@
     const strokeDark = rgb(53, 65, 83);
     const inkDark = rgb(53, 65, 83);
 
-    const rect = (x, yy, w, h, fillRgb, stroke = strokeDark, lw = 1) => {
-      let s = '';
-      if (fillRgb) s += `${fillRgb} rg\n`;
-      if (stroke && lw > 0) s += `${stroke} RG\n${lw} w\n`;
-      const op = fillRgb && stroke && lw > 0 ? 'B' : fillRgb ? 'f' : 'S';
-      s += `${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} ${op}\n`;
-      return s;
-    };
+    const fillBox = (x, yy, w, h, colorRgb) =>
+      `${colorRgb} rg\n${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f\n`;
+
+    const strokeBox = (x, yy, w, h, colorRgb = strokeDark, lw = 0.95) =>
+      `${colorRgb} RG\n${lw} w\n${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S\n`;
 
     const hLine = (x1, x2, yy, color = strokeDark, lw = 1) =>
       `${color} RG\n${lw} w\n${x1.toFixed(2)} ${yy.toFixed(2)} m ${x2.toFixed(2)} ${yy.toFixed(2)} l S\n`;
 
-    const textAt = (x, yy, txt, font = 'F1', size = 8.5, color = inkDark) =>
-      `BT\n/${font} ${size} Tf\n${color} rg\n1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm\n(${escapePdfText(txt)}) Tj\nET\n`;
+    const textCenter = (cx, w, yy, txt, font = 'F1', size = 8.2, color = inkDark) => {
+      const clean = toPdfAscii(txt);
+      const charW = font === 'F2' ? size * 0.52 : size * 0.48;
+      const estW = Math.min(w - 6, clean.length * charW);
+      const tx = cx + (w - estW) / 2;
+      return `BT\n/${font} ${size} Tf\n${color} rg\n1 0 0 1 ${tx.toFixed(2)} ${yy.toFixed(2)} Tm\n(${escapePdfText(clean)}) Tj\nET\n`;
+    };
 
     const drawSeparator = (label = '') => {
-      y -= 8;
-      ops += hLine(marginX, marginX + usableW, y, strokeDark, 1.4);
+      y -= 7;
+      ops += hLine(marginX, marginX + usableW, y, strokeDark, 1.3);
       ops += hLine(marginX, marginX + usableW, y - 3, rgb(148, 163, 184), 0.7);
       if (label) {
-        ops += rect(marginX, y - 21, usableW, 16, rgb(240, 242, 246), strokeDark, 0.75);
-        ops += textAt(marginX + 8, y - 15.5, label, 'F2', 7.8, inkDark);
-        y -= 26;
+        const barY = y - 21;
+        ops += fillBox(marginX, barY, usableW, 16, rgb(240, 242, 246));
+        ops += strokeBox(marginX, barY, usableW, 16, strokeDark, 0.8);
+        ops += textCenter(marginX, usableW, barY + 5.2, label, 'F2', 7.8, inkDark);
+        y = barY - 5;
       } else {
-        y -= 10;
+        y -= 9;
       }
     };
 
@@ -1212,30 +1214,24 @@
       return s;
     };
 
-    const drawTableGridBox = (x, yy, w, h, fillRgb, lw = 0.9) => {
-      // Kotak penuh luar
-      let s = rect(x, yy, w, h, fillRgb, strokeDark, lw);
-      // Garis pembatas vertikal antar kolom
-      let cx = x;
-      for (let i = 0; i < colWidths.length - 1; i++) {
-        cx += colWidths[i];
-        s += `${strokeDark} RG\n${lw} w\n${cx.toFixed(2)} ${yy.toFixed(2)} m ${cx.toFixed(2)} ${(yy + h).toFixed(2)} l S\n`;
-      }
-      return s;
-    };
+    const headerColors = [
+      rgb(165, 212, 247), // Tanggal
+      rgb(165, 229, 200), // Jenis
+      rgb(197, 177, 250), // Kategori
+      rgb(255, 224, 154), // Akun
+      rgb(240, 242, 246), // Catatan
+      rgb(245, 166, 190)  // Nominal
+    ];
 
     const drawTableHeader = () => {
-      const hh = 24;
+      const hh = 25;
       const topY = y - hh;
-      ops += drawTableGridBox(marginX, topY, usableW, hh, rgb(197, 177, 250), 1.15);
       let cx = marginX;
       headers.forEach((h, i) => {
         const w = colWidths[i];
-        const pad = 5;
-        const label = toPdfAscii(h);
-        const estW = label.length * 4.4;
-        const tx = colAlign[i] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
-        ops += textAt(tx, topY + 8.5, label, 'F2', 8.4, inkDark);
+        ops += fillBox(cx, topY, w, hh, headerColors[i] || rgb(197, 177, 250));
+        ops += strokeBox(cx, topY, w, hh, strokeDark, 1.15);
+        ops += textCenter(cx, w, topY + 9, h, 'F2', 8.3, inkDark);
         cx += w;
       });
       y = topY;
@@ -1246,33 +1242,29 @@
       ops = drawWatermarkLayer();
       y = pageH - marginTop;
 
-      // Header Banner
       const bannerH = 54;
-      ops += rect(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, strokeDark, null, 0);
-      ops += rect(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200), strokeDark, 1.3);
-      ops += textAt(marginX + 12, y - 21, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 12.2, inkDark);
-      ops += textAt(marginX + 12, y - 36, `Periode: ${periodLabel}`, 'F1', 8.8, inkDark);
-      ops += textAt(marginX + 12, y - 48, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, inkDark);
+      ops += fillBox(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, strokeDark);
+      ops += fillBox(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200));
+      ops += strokeBox(marginX, y - bannerH, usableW, bannerH, strokeDark, 1.3);
+      ops += textCenter(marginX, usableW, y - 20, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 12, inkDark);
+      ops += textCenter(marginX, usableW, y - 35, `Periode: ${periodLabel}`, 'F1', 8.8, inkDark);
+      ops += textCenter(marginX, usableW, y - 47, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, inkDark);
       y -= bannerH + 6;
 
       drawSeparator('RINGKASAN KEUANGAN');
 
-      // Summary Cards (3 kolom)
       const entries = Object.entries(summary || {});
       const gap = 8;
       const cardW = (usableW - gap * Math.max(0, entries.length - 1)) / Math.max(1, entries.length);
       const cardH = 40;
-      const cardColors = [
-        rgb(165, 212, 247),
-        rgb(245, 166, 190),
-        rgb(255, 224, 154)
-      ];
+      const cardColors = [rgb(165, 212, 247), rgb(245, 166, 190), rgb(255, 224, 154)];
       entries.forEach(([k, v], idx) => {
         const x = marginX + idx * (cardW + gap);
-        ops += rect(x + 2, y - cardH - 2, cardW, cardH, strokeDark, null, 0);
-        ops += rect(x, y - cardH, cardW, cardH, cardColors[idx % cardColors.length], strokeDark, 1.1);
-        ops += textAt(x + 8, y - 15, k, 'F2', 7.8, inkDark);
-        ops += textAt(x + 8, y - 31, v, 'F2', 10.2, inkDark);
+        ops += fillBox(x + 2, y - cardH - 2, cardW, cardH, strokeDark);
+        ops += fillBox(x, y - cardH, cardW, cardH, cardColors[idx % cardColors.length]);
+        ops += strokeBox(x, y - cardH, cardW, cardH, strokeDark, 1.1);
+        ops += textCenter(x, cardW, y - 15, k, 'F2', 7.8, inkDark);
+        ops += textCenter(x, cardW, y - 31, v, 'F2', 10, inkDark);
       });
       y -= cardH + 6;
 
@@ -1282,26 +1274,24 @@
 
     const finishPage = (isLastPage) => {
       if (isLastPage && typeof netCashflow === 'string') {
-        const totH = 24;
+        const totH = 25;
         if (y - totH < marginBottom + 16) {
           ops += hLine(marginX, marginX + usableW, marginBottom + 14, strokeDark, 1);
-          ops += textAt(marginX, 24, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(90, 102, 118));
-          ops += textAt(pageW - marginX - 58, 24, `Halaman ${pageNum}`, 'F2', 7.5, rgb(90, 102, 118));
+          ops += `BT\n/F1 7.5 Tf\n${rgb(90, 102, 118)} rg\n1 0 0 1 ${marginX} 24 Tm\n(Dokumen dihasilkan otomatis oleh IAN Finance - Lokal / IndexedDB) Tj\nET\n`;
+          ops += `BT\n/F2 7.5 Tf\n${rgb(90, 102, 118)} rg\n1 0 0 1 ${(pageW - marginX - 58).toFixed(2)} 24 Tm\n(Halaman ${pageNum}) Tj\nET\n`;
           pages.push(ops);
           startPage();
         }
         const totY = y - totH;
-        ops += rect(marginX, totY, usableW, totH, rgb(255, 224, 154), strokeDark, 1.15);
-        ops += textAt(marginX + 8, totY + 8.5, 'TOTAL ARUS KAS BERSIH PERIODE INI', 'F2', 8.5, inkDark);
-        const amtText = toPdfAscii(netCashflow);
-        const estAmtW = amtText.length * 4.8;
-        ops += textAt(marginX + usableW - 8 - Math.min(estAmtW, 180), totY + 8.5, amtText, 'F2', 9.2, inkDark);
+        ops += fillBox(marginX, totY, usableW, totH, rgb(255, 224, 154));
+        ops += strokeBox(marginX, totY, usableW, totH, strokeDark, 1.2);
+        ops += textCenter(marginX, usableW, totY + 9, `TOTAL ARUS KAS BERSIH : ${netCashflow}`, 'F2', 9, inkDark);
         y = totY;
       }
 
       ops += hLine(marginX, marginX + usableW, marginBottom - 10, strokeDark, 1);
-      ops += textAt(marginX, 24, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(90, 102, 118));
-      ops += textAt(pageW - marginX - 58, 24, `Halaman ${pageNum}`, 'F2', 7.5, rgb(90, 102, 118));
+      ops += `BT\n/F1 7.5 Tf\n${rgb(90, 102, 118)} rg\n1 0 0 1 ${marginX} 24 Tm\n(Dokumen dihasilkan otomatis oleh IAN Finance - Lokal / IndexedDB) Tj\nET\n`;
+      ops += `BT\n/F2 7.5 Tf\n${rgb(90, 102, 118)} rg\n1 0 0 1 ${(pageW - marginX - 58).toFixed(2)} 24 Tm\n(Halaman ${pageNum}) Tj\nET\n`;
       pages.push(ops);
     };
 
@@ -1309,14 +1299,15 @@
 
     if (!rows.length) {
       const emptyH = 34;
-      ops += rect(marginX, y - emptyH, usableW, emptyH, rgb(255, 255, 255), strokeDark, 1);
-      ops += textAt(marginX + 12, y - 21, 'Tidak ada transaksi pada periode yang dipilih.', 'F1', 9.5, inkDark);
+      ops += fillBox(marginX, y - emptyH, usableW, emptyH, rgb(255, 255, 255));
+      ops += strokeBox(marginX, y - emptyH, usableW, emptyH, strokeDark, 1);
+      ops += textCenter(marginX, usableW, y - 20, 'Tidak ada transaksi pada periode yang dipilih.', 'F1', 9.2, inkDark);
       y -= emptyH;
     } else {
       rows.forEach((row, rIdx) => {
         const wrappedCells = headers.map((_, cIdx) => wrapPdfText(row[cIdx] ?? '-', colMaxChars[cIdx]));
         const maxLines = Math.max(...wrappedCells.map((arr) => arr.length));
-        const rowH = Math.max(22, maxLines * 11.5 + 8);
+        const rowH = Math.max(24, maxLines * 11.5 + 9);
 
         if (y - rowH < marginBottom + 36) {
           finishPage(false);
@@ -1324,24 +1315,35 @@
         }
 
         const rowTop = y - rowH;
-        const bg = rIdx % 2 === 0 ? rgb(255, 255, 255) : rgb(240, 242, 246);
-        ops += drawTableGridBox(marginX, rowTop, usableW, rowH, bg, 0.9);
+        const kind = row[1];
+        const zebra = rIdx % 2 === 0 ? rgb(255, 255, 255) : rgb(247, 249, 252);
+
+        const colBg = [
+          rgb(236, 246, 255), // Tanggal (soft sky)
+          kind === 'Masuk' ? rgb(225, 248, 236) : kind === 'Keluar' ? rgb(255, 230, 238) : rgb(255, 246, 219), // Jenis
+          rgb(242, 237, 255), // Kategori (soft lavender)
+          rgb(255, 248, 232), // Akun (soft cream)
+          zebra,              // Catatan
+          kind === 'Masuk' ? rgb(220, 247, 233) : kind === 'Keluar' ? rgb(255, 224, 234) : rgb(240, 242, 246) // Nominal
+        ];
 
         let cx = marginX;
         wrappedCells.forEach((lines, cIdx) => {
           const w = colWidths[cIdx];
-          const pad = 5;
+          ops += fillBox(cx, rowTop, w, rowH, colBg[cIdx]);
+          ops += strokeBox(cx, rowTop, w, rowH, strokeDark, 0.95);
+
+          const totalTextH = lines.length * 11.5;
+          const startTextY = rowTop + (rowH + totalTextH) / 2 - 9.5;
           lines.forEach((line, lIdx) => {
-            const ly = y - 13.5 - lIdx * 11.5;
+            const ly = startTextY - lIdx * 11.5;
             const isAmt = cIdx === headers.length - 1;
             const isType = cIdx === 1;
             const font = isAmt || isType ? 'F2' : 'F1';
             const color = isAmt
-              ? (row[1] === 'Masuk' ? rgb(34, 110, 74) : row[1] === 'Keluar' ? rgb(166, 48, 76) : inkDark)
+              ? (kind === 'Masuk' ? rgb(28, 108, 72) : kind === 'Keluar' ? rgb(166, 44, 72) : inkDark)
               : inkDark;
-            const estW = line.length * 4.2;
-            const tx = colAlign[cIdx] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
-            ops += textAt(tx, ly, line, font, 8, color);
+            ops += textCenter(cx, w, ly, line, font, 8, color);
           });
           cx += w;
         });
@@ -1467,7 +1469,7 @@
 
       const pdfBlob = buildStructuredPdfBlob(reportPayload);
       triggerBlobDownload(pdfBlob, filename);
-      showToast('Laporan PDF full-grid berhasil diunduh.', 'success');
+      showToast('Laporan PDF rata tengah & full-grid berhasil diunduh.', 'success');
     });
   }
 
