@@ -137,7 +137,10 @@
     const pageContent = document.getElementById('page-content');
     if (pageContent) pageContent.style.paddingBottom = '88px';
 
-    if (document.getElementById('ian-scan-dock')) return;
+    if (document.getElementById('ian-scan-dock')) {
+      syncScanDockVisibility();
+      return;
+    }
 
     const dock = document.createElement('div');
     dock.id = 'ian-scan-dock';
@@ -146,7 +149,7 @@
     dock.style.bottom = 'calc(14px + env(safe-area-inset-bottom, 0px))';
     dock.style.transform = 'translateX(-50%)';
     dock.style.zIndex = '980';
-    dock.style.display = 'inline-flex';
+    dock.style.display = 'none';
     dock.style.alignItems = 'center';
     dock.style.gap = '6px';
     dock.style.padding = '5px';
@@ -172,6 +175,20 @@
 
     dock.appendChild(btn);
     document.body.appendChild(dock);
+    syncScanDockVisibility();
+  }
+
+  function syncScanDockVisibility() {
+    const dock = document.getElementById('ian-scan-dock');
+    if (!dock) return;
+    const appEl = document.getElementById('app');
+    const pinEl = document.getElementById('pin-screen');
+    const isUnlocked =
+      Boolean(appEl) &&
+      !appEl.classList.contains('hidden') &&
+      (!pinEl || pinEl.classList.contains('hidden'));
+    const show = isUnlocked && currentPage === 'dashboard';
+    dock.style.display = show ? 'inline-flex' : 'none';
   }
 
   function resetIdleTimer() {
@@ -342,6 +359,9 @@
   }
 
   async function openReceiptScannerModal() {
+    const appEl = document.getElementById('app');
+    if (!appEl || appEl.classList.contains('hidden')) return;
+
     stopCameraStream();
     openModal(`
       <h3 style="margin:0 0 8px;">Scan Struk Belanja (Auto-Input)</h3>
@@ -707,6 +727,7 @@
     updatePinDots();
     document.getElementById('pin-screen').classList.remove('hidden');
     document.getElementById('app').classList.add('hidden');
+    syncScanDockVisibility();
   }
 
   function lockApp() {
@@ -768,6 +789,7 @@
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
+    syncScanDockVisibility();
     resetIdleTimer();
     navigate(currentPage);
     refreshNotifications(false).catch(() => {});
@@ -954,6 +976,7 @@
     };
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
     layoutTopbarActions();
+    syncScanDockVisibility();
 
     switch (page) {
       case 'dashboard': await renderDashboard(); break;
