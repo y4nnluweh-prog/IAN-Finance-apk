@@ -23,6 +23,14 @@
   const DASHBOARD_DESC =
     'IAN Finance adalah aplikasi keuangan digital untuk mencatat transaksi, mengelola anggaran, memantau pengeluaran, dan menganalisis kondisi keuangan dengan bantuan AI secara praktis, aman, dan modern.';
 
+  const DEFAULT_PROFILE = {
+    name: 'Pengguna IAN Finance',
+    email: '',
+    role: 'Pengelola Keuangan Pribadi',
+    bio: 'Fokus mencatat arus kas harian, tabungan, dan target finansial.',
+    avatarDataUrl: ''
+  };
+
   /* ==================== INIT & THEME ==================== */
   async function init() {
     await DB.openDB();
@@ -38,11 +46,56 @@
 
     ensureTopbarNotifButton();
     layoutTopbarActions();
+    renameSettingsNavToProfile();
     ensureBottomCenterScanButton();
     bindGlobalEvents();
     await initPinScreen();
     await refreshNotifications(false);
     startNotificationScheduler();
+  }
+
+  function renameSettingsNavToProfile() {
+    document.querySelectorAll('#sidebar-nav button[data-page="settings"], #bottom-nav button[data-page="settings"]').forEach((btn) => {
+      const html = btn.innerHTML;
+      if (/pengaturan/i.test(html)) {
+        btn.innerHTML = html.replace(/pengaturan/gi, 'Profil');
+      } else if (!btn.textContent.trim()) {
+        btn.textContent = 'Profil';
+      }
+    });
+  }
+
+  async function getUserProfile() {
+    const saved = (await DB.dbGet('meta', 'user_profile_v1'))?.value;
+    return { ...DEFAULT_PROFILE, ...(saved && typeof saved === 'object' ? saved : {}) };
+  }
+
+  async function saveUserProfile(profile) {
+    const merged = { ...DEFAULT_PROFILE, ...profile };
+    await DB.dbPut('meta', { key: 'user_profile_v1', value: merged });
+    return merged;
+  }
+
+  function readImageAsCompressedDataUrl(file, maxSize = 360, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Format gambar tidak valid.'));
+        img.onload = () => {
+          const ratio = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * ratio));
+          canvas.height = Math.max(1, Math.round(img.height * ratio));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function getJakartaClockParts() {
@@ -262,8 +315,8 @@
           <span>Laporan</span>
         </button>
         <button type="button" class="dock-nav-btn" data-dock-page="settings" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
-          <span style="font-size:14px; line-height:1;">⚙️</span>
-          <span>Setelan</span>
+          <span style="font-size:14px; line-height:1;">👤</span>
+          <span>Profil</span>
         </button>
       `;
 
@@ -282,6 +335,14 @@
     syncScanDockVisibility();
   }
 
+  function isDrawerCurrentlyOpen() {
+    const sidebar = document.querySelector('.sidebar');
+    const backdrop = document.getElementById('drawer-backdrop');
+    const hasOpenClass = Boolean(sidebar?.classList.contains('drawer-open') || sidebar?.classList.contains('open'));
+    const backdropVisible = Boolean(backdrop && !backdrop.classList.contains('hidden'));
+    return hasOpenClass || backdropVisible;
+  }
+
   function syncScanDockVisibility() {
     const dock = document.getElementById('ian-scan-dock');
     if (!dock) return;
@@ -293,8 +354,10 @@
       !appEl.classList.contains('hidden') &&
       (!pinEl || pinEl.classList.contains('hidden'));
     const isModalOpen = Boolean(modalEl) && !modalEl.classList.contains('hidden');
-    const show = isUnlocked && !isModalOpen && currentPage === 'dashboard';
+    const drawerOpen = isDrawerCurrentlyOpen();
+    const show = isUnlocked && !isModalOpen && !drawerOpen && currentPage === 'dashboard';
     dock.style.display = show ? 'flex' : 'none';
+    dock.style.pointerEvents = show ? 'auto' : 'none';
   }
 
   function resetIdleTimer() {
@@ -466,7 +529,7 @@
 
   async function openReceiptScannerModal() {
     const appEl = document.getElementById('app');
-    if (!appEl || appEl.classList.contains('hidden') || currentPage !== 'dashboard') return;
+    if (!appEl || appEl.classList.contains('hidden') || currentPage !== 'dashboard' || isDrawerCurrentlyOpen()) return;
 
     stopCameraStream();
     openModal(`
@@ -827,7 +890,7 @@
 
     document.getElementById('pin-title').textContent = pinSetupMode ? 'Buat PIN Baru (6 Digit)' : 'Masukkan PIN';
     document.getElementById('pin-subtitle').textContent = pinSetupMode
-      ? 'Pertama kali digunakan. Contoh: 310809 (disimpan ter-hash)'
+      ? 'Buat PIN 6 digit sebagai kunci keamanan akun Anda.'
       : 'Masukkan 6 digit PIN untuk membuka IAN Finance';
     document.getElementById('pin-error').textContent = '';
     updatePinDots();
@@ -873,6 +936,7 @@
           pinBuffer = '';
           updatePinDots();
           document.getElementById('pin-title').textContent = 'Buat PIN Baru (6 Digit)';
+          document.getElementById('pin-subtitle').textContent = 'Buat PIN 6 digit sebagai kunci keamanan akun Anda.';
           errEl.textContent = 'PIN tidak cocok. Silakan ulangi.';
           return;
         }
@@ -897,6 +961,7 @@
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
+    renameSettingsNavToProfile();
     ensureBottomCenterScanButton();
     syncScanDockVisibility();
     resetIdleTimer();
@@ -951,10 +1016,12 @@
     const openDrawer = () => {
       sidebar?.classList.add('drawer-open');
       drawerBackdrop?.classList.remove('hidden');
+      syncScanDockVisibility();
     };
     const closeDrawer = () => {
       sidebar?.classList.remove('drawer-open');
       drawerBackdrop?.classList.add('hidden');
+      syncScanDockVisibility();
     };
     document.getElementById('btn-menu-drawer')?.addEventListener('click', openDrawer);
     drawerBackdrop?.addEventListener('click', closeDrawer);
@@ -1097,10 +1164,11 @@
       calendar: 'Kalender Keuangan',
       ai: 'Asisten Keuangan AI',
       reports: 'Laporan PDF',
-      settings: 'Pengaturan'
+      settings: 'Profil'
     };
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
     layoutTopbarActions();
+    renameSettingsNavToProfile();
     ensureBottomCenterScanButton();
     syncScanDockVisibility();
 
@@ -2331,11 +2399,56 @@
     });
   }
 
-  /* ==================== 12. PENGATURAN ==================== */
+  /* ==================== 12. PROFIL (EX-PENGATURAN) ==================== */
   async function renderSettings() {
-    const endpoint = await AI.getAIEndpoint();
+    const [endpoint, profile, accounts, txs] = await Promise.all([
+      AI.getAIEndpoint(),
+      getUserProfile(),
+      DB.dbGetAll('accounts'),
+      DB.dbGetAll('transactions')
+    ]);
+    const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
+    const initials = (profile.name || 'IF').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || 'IF';
+
     document.getElementById('page-content').innerHTML = `
+      <div class="card card-lavender" style="margin-bottom:14px;">
+        <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+          <div style="position:relative; width:78px; height:78px; flex-shrink:0;">
+            ${profile.avatarDataUrl
+              ? `<img id="profile-avatar-preview" src="${profile.avatarDataUrl}" alt="Foto Profil" style="width:78px; height:78px; border-radius:999px; object-fit:cover; border:2.5px solid var(--border); box-shadow:0 3px 0 var(--border); display:block;" />`
+              : `<div id="profile-avatar-preview" style="width:78px; height:78px; border-radius:999px; background:var(--mint); color:var(--pastel-ink); border:2.5px solid var(--border); box-shadow:0 3px 0 var(--border); display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:800;">${escHtml(initials)}</div>`
+            }
+          </div>
+          <div style="flex:1; min-width:190px;">
+            <div style="font-size:18px; font-weight:800; color:var(--pastel-ink);">${escHtml(profile.name)}</div>
+            <div style="font-size:12.5px; color:var(--pastel-ink); opacity:0.85;">${escHtml(profile.role || 'Pengelola Keuangan')} ${profile.email ? `• ${escHtml(profile.email)}` : ''}</div>
+            <div style="font-size:12px; color:var(--pastel-ink); margin:4px 0 8px;">${escHtml(profile.bio || '-')}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <label class="btn btn-sm btn-primary" style="cursor:pointer;">
+                🖼️ Unggah Foto Profil
+                <input type="file" id="inp-profile-avatar" accept="image/*" hidden />
+              </label>
+              ${profile.avatarDataUrl ? `<button type="button" class="btn btn-sm btn-danger" id="btn-remove-avatar">Hapus Foto</button>` : ''}
+              <span class="badge badge-income">${accounts.length} Akun</span>
+              <span class="badge badge-transfer">${txs.length} Transaksi</span>
+              <span class="badge badge-warn">Saldo ${formatRp(totalSaldo)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="two-col">
+        <div class="card">
+          <h3 style="margin:0 0 10px;">Informasi Profil</h3>
+          <form id="profile-form" class="form-grid">
+            <div class="field full"><label>Nama Lengkap / Panggilan</label><input name="name" required value="${escHtml(profile.name)}" placeholder="Nama Anda" /></div>
+            <div class="field"><label>Email / Kontak</label><input name="email" value="${escHtml(profile.email)}" placeholder="nama@email.com" /></div>
+            <div class="field"><label>Status / Peran</label><input name="role" value="${escHtml(profile.role)}" placeholder="Mahasiswa / Karyawan / Freelancer" /></div>
+            <div class="field full"><label>Bio / Catatan Profil</label><input name="bio" value="${escHtml(profile.bio)}" placeholder="Tujuan keuangan Anda..." /></div>
+            <div class="field full"><button type="submit" class="btn btn-primary">Simpan Profil</button></div>
+          </form>
+        </div>
+
         <div class="card">
           <h3 style="margin:0 0 10px;">Backend Gemini AI (Cloudflare Worker)</h3>
           <div class="field" style="margin-bottom:8px;">
@@ -2366,6 +2479,46 @@
         </div>
       </div>
     `;
+
+    let pendingAvatar = profile.avatarDataUrl || '';
+
+    document.getElementById('inp-profile-avatar')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        pendingAvatar = await readImageAsCompressedDataUrl(file);
+        const current = await getUserProfile();
+        await saveUserProfile({ ...current, avatarDataUrl: pendingAvatar });
+        showToast('Foto profil diperbarui!', 'success');
+        renderSettings();
+      } catch (err) {
+        showToast(err.message || 'Gagal memuat foto profil.', 'error');
+      }
+    });
+
+    document.getElementById('btn-remove-avatar')?.addEventListener('click', async () => {
+      const current = await getUserProfile();
+      await saveUserProfile({ ...current, avatarDataUrl: '' });
+      pendingAvatar = '';
+      showToast('Foto profil dihapus.', 'success');
+      renderSettings();
+    });
+
+    document.getElementById('profile-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const current = await getUserProfile();
+      await saveUserProfile({
+        ...current,
+        name: String(fd.get('name') || '').trim() || DEFAULT_PROFILE.name,
+        email: String(fd.get('email') || '').trim(),
+        role: String(fd.get('role') || '').trim(),
+        bio: String(fd.get('bio') || '').trim(),
+        avatarDataUrl: pendingAvatar
+      });
+      showToast('Profil berhasil disimpan!', 'success');
+      renderSettings();
+    });
 
     document.getElementById('btn-save-ai').addEventListener('click', async () => {
       await AI.setAIEndpoint(document.getElementById('set-ai-url').value);
