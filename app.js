@@ -188,7 +188,6 @@
       return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
     }
 
-    // Anti-slop guard: cegah pengulangan baris identik beruntun atau noise karakter tidak terbaca
     const lines = cleaned.split('\n');
     const deduped = [];
     let repeatCount = 0;
@@ -1100,7 +1099,7 @@
     });
   }
 
-  /* ==================== 11. LAPORAN PDF (NATIVE TABLE) ==================== */
+  /* ==================== 11. LAPORAN PDF (WATERMARK + MARGIN + TABLE) ==================== */
   function toPdfAscii(str) {
     return String(str ?? '')
       .replace(/→/g, '->')
@@ -1143,13 +1142,15 @@
   function buildStructuredPdfBlob({ title, periodLabel, summary, headers, rows }) {
     const pageW = 595.28; // A4 portrait
     const pageH = 841.89;
-    const marginX = 34;
-    const usableW = pageW - marginX * 2;
+    const marginX = 40;
+    const marginTop = 42;
+    const marginBottom = 42;
+    const usableW = pageW - marginX * 2; // ~515pt
 
-    // 6 kolom: Tanggal, Jenis, Kategori, Akun, Catatan, Nominal
-    const colWidths = [68, 54, 88, 78, 149, 90];
+    // 6 kolom pas lebar 515pt: Tanggal, Jenis, Kategori, Akun, Catatan, Nominal
+    const colWidths = [66, 52, 86, 76, 147, 88];
     const colAlign = ['left', 'left', 'left', 'left', 'left', 'right'];
-    const colMaxChars = [11, 8, 14, 12, 24, 14];
+    const colMaxChars = [11, 8, 13, 12, 23, 14];
 
     const pages = [];
     let ops = '';
@@ -1157,27 +1158,59 @@
     let pageNum = 0;
 
     const rgb = (r, g, b) => `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)}`;
-    const rect = (x, yy, w, h, fillRgb, strokeRgb = '0.208 0.255 0.325', lw = 1) => {
+    const strokeDark = rgb(53, 65, 83);
+    const inkDark = rgb(53, 65, 83);
+
+    const rect = (x, yy, w, h, fillRgb, stroke = strokeDark, lw = 1) => {
       let s = '';
       if (fillRgb) s += `${fillRgb} rg\n`;
-      if (strokeRgb) s += `${strokeRgb} RG\n${lw} w\n`;
-      s += `${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} ${fillRgb && strokeRgb ? 'B' : fillRgb ? 'f' : 'S'}\n`;
+      if (stroke && lw > 0) s += `${stroke} RG\n${lw} w\n`;
+      const op = fillRgb && stroke && lw > 0 ? 'B' : fillRgb ? 'f' : 'S';
+      s += `${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} ${op}\n`;
       return s;
     };
-    const textAt = (x, yy, txt, font = 'F1', size = 8.5, colorRgb = '0.208 0.255 0.325') =>
-      `BT\n/${font} ${size} Tf\n${colorRgb} rg\n1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm\n(${escapePdfText(txt)}) Tj\nET\n`;
+
+    const textAt = (x, yy, txt, font = 'F1', size = 8.5, color = inkDark) =>
+      `BT\n/${font} ${size} Tf\n${color} rg\n1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm\n(${escapePdfText(txt)}) Tj\nET\n`;
+
+    // Watermark kecil, banyak, sedikit numpuk & opacity rendah di latar belakang
+    const drawWatermarkLayer = () => {
+      let s = 'q\n/GSWM gs\n';
+      const label = 'IAN FINANCE';
+      const angle = -28 * (Math.PI / 180);
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const stepX = 112;
+      const stepY = 44;
+
+      for (let yy = marginBottom - 20; yy <= pageH - marginTop + 30; yy += stepY) {
+        const rowOffset = ((Math.round(yy / stepY) % 2) * (stepX * 0.45)) - 14;
+        for (let xx = marginX - 40 + rowOffset; xx <= pageW - marginX + 50; xx += stepX) {
+          const isAlt = ((Math.round(xx / stepX) + Math.round(yy / stepY)) % 3) === 0;
+          const col = isAlt ? rgb(113, 128, 150) : rgb(53, 65, 83);
+          const tx = xx + 6;
+          const ty = yy + 4;
+          s += `BT\n/F2 8 Tf\n${col} rg\n${cos.toFixed(3)} ${sin.toFixed(3)} ${(-sin).toFixed(3)} ${cos.toFixed(3)} ${tx.toFixed(2)} ${ty.toFixed(2)} Tm\n(${escapePdfText(label)}) Tj\nET\n`;
+        }
+      }
+      s += 'Q\n';
+      return s;
+    };
 
     const drawTableHeader = () => {
-      const hh = 22;
-      ops += rect(marginX, y - hh, usableW, hh, rgb(197, 177, 250), rgb(53, 65, 83), 1.1);
+      const hh = 23;
+      ops += rect(marginX, y - hh, usableW, hh, rgb(197, 177, 250), strokeDark, 1.1);
       let cx = marginX;
       headers.forEach((h, i) => {
         const w = colWidths[i];
         const pad = 5;
+        if (i > 0) {
+          ops += `${strokeDark} RG\n0.8 w\n${cx.toFixed(2)} ${(y - hh).toFixed(2)} m ${cx.toFixed(2)} ${y.toFixed(2)} l S\n`;
+        }
         const label = toPdfAscii(h);
-        const estW = label.length * 4.5;
+        const estW = label.length * 4.4;
         const tx = colAlign[i] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
-        ops += textAt(tx, y - 14.5, label, 'F2', 8.5, rgb(53, 65, 83));
+        ops += textAt(tx, y - 15, label, 'F2', 8.5, inkDark);
         cx += w;
       });
       y -= hh;
@@ -1185,17 +1218,19 @@
 
     const startPage = () => {
       pageNum += 1;
-      ops = '';
-      y = pageH - 36;
+      ops = drawWatermarkLayer();
+      y = pageH - marginTop;
 
+      // Header Banner
       const bannerH = 56;
-      ops += rect(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, rgb(53, 65, 83), null, 0);
-      ops += rect(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200), rgb(53, 65, 83), 1.4);
-      ops += textAt(marginX + 12, y - 22, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 13, rgb(53, 65, 83));
-      ops += textAt(marginX + 12, y - 38, `Periode: ${periodLabel}`, 'F1', 9, rgb(53, 65, 83));
-      ops += textAt(marginX + 12, y - 50, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, rgb(53, 65, 83));
+      ops += rect(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, strokeDark, null, 0);
+      ops += rect(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200), strokeDark, 1.3);
+      ops += textAt(marginX + 12, y - 22, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 12.5, inkDark);
+      ops += textAt(marginX + 12, y - 38, `Periode: ${periodLabel}`, 'F1', 8.8, inkDark);
+      ops += textAt(marginX + 12, y - 50, `Dicetak: ${formatDateID(getTodayISO())}`, 'F1', 8, inkDark);
       y -= bannerH + 14;
 
+      // Summary Cards (3 kolom)
       const entries = Object.entries(summary || {});
       const gap = 8;
       const cardW = (usableW - gap * Math.max(0, entries.length - 1)) / Math.max(1, entries.length);
@@ -1207,10 +1242,10 @@
       ];
       entries.forEach(([k, v], idx) => {
         const x = marginX + idx * (cardW + gap);
-        ops += rect(x + 2, y - cardH - 2, cardW, cardH, rgb(53, 65, 83), null, 0);
-        ops += rect(x, y - cardH, cardW, cardH, cardColors[idx % cardColors.length], rgb(53, 65, 83), 1.1);
-        ops += textAt(x + 8, y - 15, k, 'F2', 7.8, rgb(53, 65, 83));
-        ops += textAt(x + 8, y - 31, v, 'F2', 10.5, rgb(53, 65, 83));
+        ops += rect(x + 2, y - cardH - 2, cardW, cardH, strokeDark, null, 0);
+        ops += rect(x, y - cardH, cardW, cardH, cardColors[idx % cardColors.length], strokeDark, 1.1);
+        ops += textAt(x + 8, y - 15, k, 'F2', 7.8, inkDark);
+        ops += textAt(x + 8, y - 31, v, 'F2', 10.2, inkDark);
       });
       y -= cardH + 16;
 
@@ -1218,8 +1253,8 @@
     };
 
     const finishPage = () => {
-      ops += textAt(marginX, 22, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(100, 112, 128));
-      ops += textAt(pageW - marginX - 58, 22, `Halaman ${pageNum}`, 'F2', 7.5, rgb(100, 112, 128));
+      ops += textAt(marginX, 24, 'Dokumen dihasilkan otomatis oleh IAN Finance (Lokal / IndexedDB)', 'F1', 7.5, rgb(90, 102, 118));
+      ops += textAt(pageW - marginX - 58, 24, `Halaman ${pageNum}`, 'F2', 7.5, rgb(90, 102, 118));
       pages.push(ops);
     };
 
@@ -1227,39 +1262,39 @@
 
     if (!rows.length) {
       const emptyH = 34;
-      ops += rect(marginX, y - emptyH, usableW, emptyH, rgb(248, 250, 252), rgb(53, 65, 83), 0.9);
-      ops += textAt(marginX + 12, y - 21, 'Tidak ada transaksi pada periode yang dipilih.', 'F1', 9.5, rgb(53, 65, 83));
+      ops += rect(marginX, y - emptyH, usableW, emptyH, rgb(255, 255, 255), strokeDark, 0.9);
+      ops += textAt(marginX + 12, y - 21, 'Tidak ada transaksi pada periode yang dipilih.', 'F1', 9.5, inkDark);
       y -= emptyH;
     } else {
       rows.forEach((row, rIdx) => {
         const wrappedCells = headers.map((_, cIdx) => wrapPdfText(row[cIdx] ?? '-', colMaxChars[cIdx]));
         const maxLines = Math.max(...wrappedCells.map((arr) => arr.length));
-        const rowH = Math.max(20, maxLines * 11 + 8);
+        const rowH = Math.max(21, maxLines * 11 + 8);
 
-        if (y - rowH < 44) {
+        if (y - rowH < marginBottom + 14) {
           finishPage();
           startPage();
         }
 
         const bg = rIdx % 2 === 0 ? rgb(255, 255, 255) : rgb(240, 242, 246);
-        ops += rect(marginX, y - rowH, usableW, rowH, bg, rgb(53, 65, 83), 0.75);
+        ops += rect(marginX, y - rowH, usableW, rowH, bg, strokeDark, 0.8);
 
         let cx = marginX;
         wrappedCells.forEach((lines, cIdx) => {
           const w = colWidths[cIdx];
           const pad = 5;
           if (cIdx > 0) {
-            ops += `${rgb(53, 65, 83)} RG\n0.6 w\n${cx.toFixed(2)} ${(y - rowH).toFixed(2)} m ${cx.toFixed(2)} ${y.toFixed(2)} l S\n`;
+            ops += `${strokeDark} RG\n0.7 w\n${cx.toFixed(2)} ${(y - rowH).toFixed(2)} m ${cx.toFixed(2)} ${y.toFixed(2)} l S\n`;
           }
           lines.forEach((line, lIdx) => {
-            const ly = y - 12.5 - lIdx * 11;
+            const ly = y - 13 - lIdx * 11;
             const isAmt = cIdx === headers.length - 1;
             const isType = cIdx === 1;
             const font = isAmt || isType ? 'F2' : 'F1';
             const color = isAmt
-              ? (row[1] === 'Masuk' ? rgb(34, 110, 74) : row[1] === 'Keluar' ? rgb(166, 48, 76) : rgb(53, 65, 83))
-              : rgb(53, 65, 83);
-            const estW = line.length * 4.3;
+              ? (row[1] === 'Masuk' ? rgb(34, 110, 74) : row[1] === 'Keluar' ? rgb(166, 48, 76) : inkDark)
+              : inkDark;
+            const estW = line.length * 4.2;
             const tx = colAlign[cIdx] === 'right' ? cx + w - pad - Math.min(estW, w - pad * 2) : cx + pad;
             ops += textAt(tx, ly, line, font, 8, color);
           });
@@ -1283,12 +1318,14 @@
     const pagesId = addObj('');
     const fontRegId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
     const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+    const gsWmId = addObj('<< /Type /ExtGState /ca 0.065 /CA 0.065 >>');
 
     const pageIds = pages.map((stream) => {
       const contentId = addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
       return addObj(
         `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] ` +
-        `/Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`
+        `/Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >> /ExtGState << /GSWM ${gsWmId} 0 R >> >> ` +
+        `/Contents ${contentId} 0 R >>`
       );
     });
 
