@@ -12,6 +12,9 @@
   let aiChatHistory = [];
   let chartInstances = [];
   let idleTimer = null;
+  let notifPollTimer = null;
+  let cachedNotifications = [];
+  let notifSchedule = null;
 
   /* ==================== INIT & THEME ==================== */
   async function init() {
@@ -26,8 +29,35 @@
     aiChatHistory = await DB.dbGetAll('ai_history');
     aiChatHistory.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
 
+    ensureTopbarNotifButton();
     bindGlobalEvents();
     await initPinScreen();
+    await refreshNotifications(false);
+    startNotificationScheduler();
+  }
+
+  function ensureTopbarNotifButton() {
+    if (document.getElementById('btn-notif-bell')) return;
+    const topbarRight =
+      document.querySelector('.topbar-actions') ||
+      document.querySelector('.topbar .actions') ||
+      document.getElementById('btn-quick-tx')?.parentElement;
+    if (!topbarRight) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btn-notif-bell';
+    btn.className = 'btn btn-sm';
+    btn.title = 'Notifikasi Keuangan';
+    btn.style.position = 'relative';
+    btn.style.display = 'inline-flex';
+    btn.style.alignItems = 'center';
+    btn.style.gap = '4px';
+    btn.innerHTML = `🔔 <span id="notif-badge" class="hidden" style="min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#D96B89;color:#fff;font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">0</span>`;
+
+    const quickTx = document.getElementById('btn-quick-tx');
+    if (quickTx) topbarRight.insertBefore(btn, quickTx);
+    else topbarRight.appendChild(btn);
   }
 
   function resetIdleTimer() {
@@ -37,6 +67,294 @@
         lockApp();
       }
     }, 5 * 60 * 1000);
+  }
+
+  /* ==================== NOTIFIKASI & RANDOM SCHEDULER ==================== */
+  function generateRandomTimeSlot() {
+    const startMin = 8 * 60;       // 08:00
+    const endMin = 21 * 60 + 30;   // 21:30
+    const pick = startMin + Math.floor(Math.random() * (endMin - startMin + 1));
+    const hh = String(Math.floor(pick / 60)).padStart(2, '0');
+    const mm = String(pick % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  async function getOrCreateDailySchedule(forceReshuffle = false) {
+    const today = getTodayISO();
+    const saved = (await DB.dbGet('meta', 'notif_schedule_v1'))?.value;
+    if (!forceReshuffle && saved && saved.date === today && Array.isArray(saved.slots) && saved.slots.length >= 2) {
+      notifSchedule = saved;
+      return saved;
+    }
+    const slots = [generateRandomTimeSlot(), generateRandomTimeSlot()].sort();
+    if (slots[0] === slots[1]) {
+      slots[1] = generateRandomTimeSlot();
+      slots.sort();
+    }
+    const next = {
+      date: today,
+      slots,
+      firedSlots: forceReshuffle ? [] : (saved?.date === today ? (saved.firedSlots || []) : [])
+    };
+    await DB.dbPut('meta', { key: 'notif_schedule_v1', value: next });
+    notifSchedule = next;
+    return next;
+  }
+
+  async function buildSmartNotifications() {
+    const today = getTodayISO();
+    const month = getCurrentMonthISO();
+    const [txs, installments, vehicles, debts, budgets, cats, readIdsObj] = await Promise.all([
+      DB.dbGetAll('transactions'),
+      DB.dbGetAll('installments'),
+      DB.dbGetAll('vehicles'),
+      DB.dbGetAll('debts'),
+      DB.dbGetAll('budgets'),
+      DB.dbGetAll('categories'),
+      DB.dbGet('meta', 'notif_read_ids')
+    ]);
+    const readIds = new Set(Array.isArray(readIdsObj?.value) ? readIdsObj.value : []);
+    const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
+    const sched = await getOrCreateDailySchedule(false);
+    const slotLabel = sched.slots.join(' & ');
+
+    const list = [];
+
+    const hasTxToday = txs.some((t) => t.date === today);
+    if (!hasTxToday) {
+      list.push({
+        id: `tx-missing-${today}`,
+        title: 'Pengingat Pencatatan Harian',
+        body: `Kamu belum memasukkan keuangan hari ini (${formatDateID(today)}). Jadwal random: ${slotLabel} WIB.`,
+        timeLabel: sched.slots[0],
+        severity: 'warn',
+        action: 'transactions'
+      });
+    }
+
+    installments.filter((i) => i.status !== 'paid').forEach((i) => {
+      const left = daysBetween(today, i.dueDate);
+      if (left <= 3) {
+        list.push({
+          id: `inst-${i.id}-${i.dueDate}`,
+          title: left < 0 ? 'Cicilan Lewat Tempo!' : 'Cicilan Mendekati Tempo',
+          body: `${i.name} (${formatRp(i.monthlyAmount)}) jatuh tempo ${left < 0 ? `${Math.abs(left)} hari lalu` : `${left} hari lagi`}.`,
+          timeLabel: sched.slots[1] || sched.slots[0],
+          severity: 'danger',
+          action: 'installments'
+        });
+      }
+    });
+
+    vehicles.forEach((v) => {
+      const kmDue = toIntRupiah(v.km) >= toIntRupiah(v.nextKm);
+      const daysDue = v.nextDate ? daysBetween(today, v.nextDate) <= 3 : false;
+      if (kmDue || daysDue) {
+        list.push({
+          id: `veh-${v.id}-${v.nextDate || v.nextKm}`,
+          title: 'Jadwal Servis Kendaraan',
+          body: `${v.name} sudah mendekati/memasuki jadwal servis (${toIntRupiah(v.km).toLocaleString('id-ID')} KM).`,
+          timeLabel: sched.slots[0],
+          severity: 'info',
+          action: 'vehicles'
+        });
+      }
+    });
+
+    debts.filter((d) => d.status !== 'paid' && d.dueDate).forEach((d) => {
+      const left = daysBetween(today, d.dueDate);
+      if (left <= 2) {
+        list.push({
+          id: `debt-${d.id}-${d.dueDate}`,
+          title: d.kind === 'debt' ? 'Jatuh Tempo Utang' : 'Jatuh Tempo Piutang',
+          body: `${d.party} (${formatRp(d.remainingAmount)}) tempo ${formatDateID(d.dueDate)}.`,
+          timeLabel: sched.slots[1] || sched.slots[0],
+          severity: 'warn',
+          action: 'debts'
+        });
+      }
+    });
+
+    const usedMap = {};
+    txs.forEach((t) => {
+      if (t.type === 'expense' && String(t.date || '').startsWith(month)) {
+        usedMap[t.categoryId] = (usedMap[t.categoryId] || 0) + toIntRupiah(t.amount);
+      }
+    });
+    budgets.filter((b) => b.month === month).forEach((b) => {
+      const used = usedMap[b.categoryId] || 0;
+      const pct = Math.round((used / Math.max(1, toIntRupiah(b.limitAmount))) * 100);
+      if (pct >= 80) {
+        list.push({
+          id: `bud-${b.id}-${pct >= 100 ? 'full' : 'warn'}`,
+          title: pct >= 100 ? 'Anggaran Terlampaui!' : 'Anggaran Hampir Habis',
+          body: `Kategori ${catMap[b.categoryId] || 'Lainnya'} terpakai ${pct}% (${formatRp(used)} / ${formatRp(b.limitAmount)}).`,
+          timeLabel: sched.slots[0],
+          severity: pct >= 100 ? 'danger' : 'warn',
+          action: 'budgets'
+        });
+      }
+    });
+
+    return list.map((item) => ({ ...item, read: readIds.has(item.id) }));
+  }
+
+  function updateNotifBadge() {
+    const badge = document.getElementById('notif-badge');
+    if (!badge) return;
+    const unread = cachedNotifications.filter((n) => !n.read).length;
+    badge.textContent = String(unread);
+    badge.classList.toggle('hidden', unread === 0);
+  }
+
+  async function pushDeviceNotification(title, body, tag = 'ian-finance-alert') {
+    if (!('Notification' in window)) return false;
+    if (Notification.permission !== 'granted') return false;
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, {
+            body,
+            tag,
+            renotify: true,
+            icon: './icon-192.png',
+            badge: './icon-192.png'
+          });
+          return true;
+        }
+      }
+    } catch (_) {
+      // Fallback ke Notification constructor
+    }
+
+    try {
+      new Notification(title, { body, tag });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function requestDeviceNotifPermission() {
+    if (!('Notification' in window)) {
+      showToast('Browser/WebView ini tidak mendukung Notifikasi HP.', 'error');
+      return 'unsupported';
+    }
+    if (Notification.permission === 'granted') return 'granted';
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      showToast('Izin notifikasi HP aktif!', 'success');
+    } else {
+      showToast('Izin notifikasi HP ditolak atau belum diaktifkan.', 'warn');
+    }
+    return perm;
+  }
+
+  async function refreshNotifications(triggerRandomCheck = false) {
+    cachedNotifications = await buildSmartNotifications();
+    updateNotifBadge();
+
+    if (!triggerRandomCheck || !notifSchedule) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const nowHM = `${hh}:${mm}`;
+
+    const dueSlot = notifSchedule.slots.find(
+      (slot) => slot <= nowHM && !(notifSchedule.firedSlots || []).includes(slot)
+    );
+    if (!dueSlot) return;
+
+    notifSchedule.firedSlots = [...new Set([...(notifSchedule.firedSlots || []), dueSlot])];
+    await DB.dbPut('meta', { key: 'notif_schedule_v1', value: notifSchedule });
+
+    const topItem = cachedNotifications[0] || {
+      title: 'IAN Finance',
+      body: `Pengingat harian (${dueSlot} WIB): cek saldo & catatan keuanganmu.`
+    };
+    await pushDeviceNotification(topItem.title, topItem.body, `ian-${notifSchedule.date}-${dueSlot}`);
+  }
+
+  function startNotificationScheduler() {
+    clearInterval(notifPollTimer);
+    notifPollTimer = setInterval(() => {
+      refreshNotifications(true).catch(() => {});
+    }, 60 * 1000);
+  }
+
+  async function openNotificationModal() {
+    await refreshNotifications(false);
+    const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+    const slotsText = (notifSchedule?.slots || []).join(' & ') || '-';
+
+    openModal(`
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+        <h3 style="margin:0;">Notifikasi & Pengingat</h3>
+        <span class="badge ${perm === 'granted' ? 'badge-income' : 'badge-warn'}">HP: ${perm === 'granted' ? 'AKTIF' : perm}</span>
+      </div>
+      <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span>Jam random hari ini: <b>${escHtml(slotsText)} WIB</b></span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-sm" id="btn-reshuffle-notif">Acak Jam</button>
+          <button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>
+        </div>
+      </div>
+      <div style="max-height:320px; overflow:auto; display:flex; flex-direction:column; gap:8px;">
+        ${cachedNotifications.length ? cachedNotifications.map((n) => `
+          <div style="padding:10px; border:1.5px solid var(--border); border-radius:12px; background:${n.read ? 'var(--input-bg)' : 'var(--surface)'};">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <strong style="font-size:13px;">${escHtml(n.title)}</strong>
+              <span class="badge ${n.severity === 'danger' ? 'badge-expense' : n.severity === 'info' ? 'badge-transfer' : 'badge-warn'}">${escHtml(n.timeLabel)}</span>
+            </div>
+            <div style="font-size:12.5px; margin:4px 0 6px;">${escHtml(n.body)}</div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-sm btn-primary" data-go-notif="${n.action}">Buka Menu</button>
+              <button type="button" class="btn btn-sm" data-read-notif="${n.id}">${n.read ? 'Sudah Dibaca' : 'Tandai Dibaca'}</button>
+            </div>
+          </div>
+        `).join('') : `<div class="empty-state">Semua aman! Tidak ada peringatan keuangan saat ini.</div>`}
+      </div>
+    `);
+
+    document.getElementById('btn-reshuffle-notif')?.addEventListener('click', async () => {
+      await getOrCreateDailySchedule(true);
+      showToast('Jam notifikasi random diperbarui.', 'success');
+      openNotificationModal();
+    });
+
+    document.getElementById('btn-enable-hp-notif')?.addEventListener('click', async () => {
+      const status = await requestDeviceNotifPermission();
+      if (status === 'granted') {
+        const sample = cachedNotifications[0] || {
+          title: 'IAN Finance',
+          body: `Pengingat (${getTodayISO()}): jangan lupa cek catatan keuanganmu.`
+        };
+        await pushDeviceNotification(sample.title, sample.body, 'ian-test-notif');
+        showToast('Notifikasi dikirim ke HP!', 'success');
+      }
+    });
+
+    document.querySelectorAll('[data-go-notif]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.goNotif;
+        closeModal();
+        if (target) navigate(target);
+      });
+    });
+
+    document.querySelectorAll('[data-read-notif]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.readNotif;
+        const savedObj = await DB.dbGet('meta', 'notif_read_ids');
+        const set = new Set(Array.isArray(savedObj?.value) ? savedObj.value : []);
+        set.add(id);
+        await DB.dbPut('meta', { key: 'notif_read_ids', value: [...set] });
+        await refreshNotifications(false);
+        openNotificationModal();
+      });
+    });
   }
 
   /* ==================== PIN SECURITY ==================== */
@@ -115,6 +433,7 @@
     document.getElementById('app').classList.remove('hidden');
     resetIdleTimer();
     navigate(currentPage);
+    refreshNotifications(false).catch(() => {});
   }
 
   /* ==================== GLOBAL EVENTS ==================== */
@@ -142,6 +461,7 @@
 
     document.getElementById('btn-lock-now').addEventListener('click', lockApp);
     document.getElementById('btn-quick-tx').addEventListener('click', () => openTransactionModal());
+    document.getElementById('btn-notif-bell')?.addEventListener('click', () => openNotificationModal());
 
     const sidebar = document.querySelector('.sidebar');
     const drawerBackdrop = document.getElementById('drawer-backdrop');
@@ -560,6 +880,7 @@
       closeModal();
       triggerSuccessFeedback(tx.type === 'income');
       showToast(isEdit ? 'Transaksi diperbarui.' : 'Transaksi berhasil dicatat!', 'success');
+      await refreshNotifications(false);
       navigate(currentPage);
     });
   }
@@ -647,6 +968,7 @@
           await applyTxBalanceEffect(tx, true);
           await DB.dbDelete('transactions', tx.id);
           showToast('Transaksi dihapus.', 'success');
+          await refreshNotifications(false);
           renderTransactions();
         }
       }));
@@ -750,6 +1072,7 @@
         dueDate: fd.get('dueDate'), status: 'active'
       });
       showToast('Cicilan ditambahkan.', 'success');
+      await refreshNotifications(false);
       renderInstallments();
     });
     document.querySelectorAll('[data-pay-inst]').forEach((b) => b.addEventListener('click', async () => {
@@ -761,11 +1084,13 @@
       await DB.dbPut('installments', it);
       triggerSuccessFeedback(it.status === 'paid');
       showToast(`Pembayaran ${formatRp(pay)} tercatat.`, 'success');
+      await refreshNotifications(false);
       renderInstallments();
     }));
     document.querySelectorAll('[data-del-inst]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('Hapus data cicilan ini?')) return;
       await DB.dbDelete('installments', b.dataset.delInst);
+      await refreshNotifications(false);
       renderInstallments();
     }));
   }
@@ -813,6 +1138,7 @@
         km: toIntRupiah(fd.get('km')), nextKm: toIntRupiah(fd.get('nextKm')), nextDate: fd.get('nextDate')
       });
       showToast('Kendaraan disimpan.', 'success');
+      await refreshNotifications(false);
       renderVehicles();
     });
     document.querySelectorAll('[data-upd-km]').forEach((b) => b.addEventListener('click', async () => {
@@ -822,11 +1148,13 @@
       if (val === null) return;
       v.km = toIntRupiah(val);
       await DB.dbPut('vehicles', v);
+      await refreshNotifications(false);
       renderVehicles();
     }));
     document.querySelectorAll('[data-del-veh]').forEach((b) => b.addEventListener('click', async () => {
       if (!confirm('Hapus kendaraan ini?')) return;
       await DB.dbDelete('vehicles', b.dataset.delVeh);
+      await refreshNotifications(false);
       renderVehicles();
     }));
   }
@@ -932,6 +1260,7 @@
         id: uid('debt'), kind: fd.get('kind'), party: String(fd.get('party')).trim(),
         totalAmount: amt, remainingAmount: amt, dueDate: fd.get('dueDate'), status: 'active'
       });
+      await refreshNotifications(false);
       renderDebts();
     });
     document.querySelectorAll('[data-pay-debt]').forEach((b) => b.addEventListener('click', async () => {
@@ -940,10 +1269,12 @@
       d.remainingAmount = 0; d.status = 'paid';
       await DB.dbPut('debts', d);
       triggerSuccessFeedback(true);
+      await refreshNotifications(false);
       renderDebts();
     }));
     document.querySelectorAll('[data-del-debt]').forEach((b) => b.addEventListener('click', async () => {
       await DB.dbDelete('debts', b.dataset.delDebt);
+      await refreshNotifications(false);
       renderDebts();
     }));
   }
@@ -995,6 +1326,7 @@
       const catId = fd.get('categoryId');
       await DB.dbPut('budgets', { id: `bud-${month}-${catId}`, month, categoryId: catId, limitAmount: toIntRupiah(fd.get('limitAmount')) });
       showToast('Anggaran disimpan.', 'success');
+      await refreshNotifications(false);
       renderBudgets();
     });
   }
@@ -1144,9 +1476,8 @@
     const marginX = 36;
     const marginTop = 38;
     const marginBottom = 42;
-    const usableW = pageW - marginX * 2; // 523.28
+    const usableW = pageW - marginX * 2;
 
-    // Total tepat = 523.28 (Tanggal, Jenis, Kategori, Akun, Catatan, Nominal)
     const colWidths = [68, 56, 92, 76, 133.28, 102];
     const colMaxChars = [11, 8, 14, 12, 21, 15];
 
@@ -1215,12 +1546,12 @@
     };
 
     const headerColors = [
-      rgb(165, 212, 247), // Tanggal
-      rgb(165, 229, 200), // Jenis
-      rgb(197, 177, 250), // Kategori
-      rgb(255, 224, 154), // Akun
-      rgb(240, 242, 246), // Catatan
-      rgb(245, 166, 190)  // Nominal
+      rgb(165, 212, 247),
+      rgb(165, 229, 200),
+      rgb(197, 177, 250),
+      rgb(255, 224, 154),
+      rgb(240, 242, 246),
+      rgb(245, 166, 190)
     ];
 
     const drawTableHeader = () => {
@@ -1319,12 +1650,12 @@
         const zebra = rIdx % 2 === 0 ? rgb(255, 255, 255) : rgb(247, 249, 252);
 
         const colBg = [
-          rgb(236, 246, 255), // Tanggal (soft sky)
-          kind === 'Masuk' ? rgb(225, 248, 236) : kind === 'Keluar' ? rgb(255, 230, 238) : rgb(255, 246, 219), // Jenis
-          rgb(242, 237, 255), // Kategori (soft lavender)
-          rgb(255, 248, 232), // Akun (soft cream)
-          zebra,              // Catatan
-          kind === 'Masuk' ? rgb(220, 247, 233) : kind === 'Keluar' ? rgb(255, 224, 234) : rgb(240, 242, 246) // Nominal
+          rgb(236, 246, 255),
+          kind === 'Masuk' ? rgb(225, 248, 236) : kind === 'Keluar' ? rgb(255, 230, 238) : rgb(255, 246, 219),
+          rgb(242, 237, 255),
+          rgb(255, 248, 232),
+          zebra,
+          kind === 'Masuk' ? rgb(220, 247, 233) : kind === 'Keluar' ? rgb(255, 224, 234) : rgb(240, 242, 246)
         ];
 
         let cx = marginX;
