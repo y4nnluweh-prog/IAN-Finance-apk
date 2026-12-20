@@ -98,9 +98,9 @@
         ${ticks}
         <line x1="36" y1="36" x2="36" y2="20" stroke="var(--border)" stroke-width="3.6" stroke-linecap="round" transform="rotate(${hourDeg.toFixed(2)} 36 36)" />
         <line x1="36" y1="36" x2="36" y2="14" stroke="var(--border)" stroke-width="2.6" stroke-linecap="round" transform="rotate(${minDeg.toFixed(2)} 36 36)" />
-        <line x1="36" y1="42" x2="36" y2="11" stroke="#D96B89" stroke-width="1.8" stroke-linecap="round" transform="rotate(${secDeg.toFixed(2)} 36 36)" />
-        <circle cx="36" cy="36" r="4.2" fill="#FFC65C" stroke="var(--border)" stroke-width="2" />
-        <circle cx="36" cy="36" r="1.5" fill="#D96B89" />
+        <line x1="36" y1="42" x2="36" y2="11" stroke="#D18FA5" stroke-width="1.8" stroke-linecap="round" transform="rotate(${secDeg.toFixed(2)} 36 36)" />
+        <circle cx="36" cy="36" r="4.2" fill="#D9C18D" stroke="var(--border)" stroke-width="2" />
+        <circle cx="36" cy="36" r="1.5" fill="#D18FA5" />
       </svg>
     `;
   }
@@ -209,8 +209,8 @@
       badge.style.height = '16px';
       badge.style.padding = '0 4px';
       badge.style.borderRadius = '999px';
-      badge.style.background = '#D96B89';
-      badge.style.color = '#fff';
+      badge.style.background = '#D18FA5';
+      badge.style.color = '#292D40';
       badge.style.fontSize = '10px';
       badge.style.fontWeight = '800';
       badge.style.lineHeight = '16px';
@@ -902,7 +902,7 @@
 
     document.getElementById('btn-toggle-theme')?.addEventListener('click', async () => {
       const cur = document.documentElement.getAttribute('data-theme');
-      const next = cur === 'dark' ? 'light' : 'dark';
+      const next = (cur === 'dark' || cur === 'night') ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
       await DB.dbPut('meta', { key: 'theme', value: next });
       if (currentPage === 'dashboard') renderDashboard();
@@ -1023,7 +1023,7 @@
     });
 
     if (withConfetti) {
-      const colors = ['#FFC65C', '#F5A6BE', '#C5B1FA', '#A5E5C8', '#A5D4F7'];
+      const colors = ['#D9C18D', '#D19DB8', '#A99BD6', '#9CC8B9', '#9CBBD7'];
       for (let i = 0; i < 16; i++) {
         const dot = document.createElement('span');
         dot.className = 'confetti-dot';
@@ -1131,7 +1131,7 @@
             <span style="font-size:10px; font-weight:800; padding:2px 8px; border:2px solid var(--border); border-radius:999px; background:var(--surface); box-shadow:0 2px 0 var(--border); white-space:nowrap;">INFO APLIKASI</span>
             <div style="height:2px; flex:1; background:var(--border); border-radius:999px;"></div>
           </div>
-          <div style="font-size:12px; color:var(--text-muted); line-height:1.45;">${escHtml(DASHBOARD_DESC)}</div>
+          <div style="font-size:12px; color:var(--pastel-ink); opacity:0.9; line-height:1.45;">${escHtml(DASHBOARD_DESC)}</div>
         </div>
         <div id="dash-analog-clock" style="flex-shrink:0; padding:2px;">${renderAnalogClockSVG(clock)}</div>
       </div>
@@ -1202,10 +1202,11 @@
     document.getElementById('dash-see-tx').addEventListener('click', () => navigate('transactions'));
 
     if (window.Chart) {
-      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      const borderCol = isDark ? '#354153' : '#292929';
-      const tickCol = isDark ? '#F0F2F6' : '#292929';
-      const gridCol = isDark ? 'rgba(240, 242, 246, 0.16)' : 'rgba(41, 41, 41, 0.12)';
+      const themeMode = document.documentElement.getAttribute('data-theme');
+      const isNight = themeMode === 'dark' || themeMode === 'night';
+      const borderCol = isNight ? '#292D40' : '#292929';
+      const tickCol = isNight ? '#F0EFF7' : '#292929';
+      const gridCol = isNight ? 'rgba(240, 239, 247, 0.16)' : 'rgba(41, 41, 41, 0.12)';
 
       const months = [];
       const incSeries = [];
@@ -1232,8 +1233,8 @@
           data: {
             labels: months,
             datasets: [
-              { label: 'Pemasukan', data: incSeries, backgroundColor: isDark ? '#A5E5C8' : '#4EAA78', borderColor: borderCol, borderWidth: 1.5 },
-              { label: 'Pengeluaran', data: expSeries, backgroundColor: isDark ? '#F5A6BE' : '#D96B89', borderColor: borderCol, borderWidth: 1.5 }
+              { label: 'Pemasukan', data: incSeries, backgroundColor: isNight ? '#9CC8B9' : '#4EAA78', borderColor: borderCol, borderWidth: 1.5 },
+              { label: 'Pengeluaran', data: expSeries, backgroundColor: isNight ? '#D19DB8' : '#F08080', borderColor: borderCol, borderWidth: 1.5 }
             ]
           },
           options: {
@@ -1258,9 +1259,9 @@
             labels: dLabels.length ? dLabels : ['Belum ada pengeluaran'],
             datasets: [{
               data: dData.length ? dData : [1],
-              backgroundColor: isDark
-                ? ['#F5A6BE', '#FFE09A', '#C5B1FA', '#A5D4F7', '#A5E5C8', '#FFBCA5']
-                : ['#D96B89', '#FFC65C', '#A879E8', '#56A8D8', '#4EAA78', '#F5B45B'],
+              backgroundColor: isNight
+                ? ['#D19DB8', '#D9C18D', '#A99BD6', '#9CBBD7', '#9CC8B9', '#D4AA96']
+                : ['#F08080', '#FFF0B3', '#DCD4FF', '#CDE8FF', '#C8E6C9', '#FFD8C2'],
               borderColor: borderCol,
               borderWidth: 1.5
             }]
@@ -1977,8 +1978,8 @@
     let pageNum = 0;
 
     const rgb = (r, g, b) => `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)}`;
-    const strokeDark = rgb(53, 65, 83);
-    const inkDark = rgb(53, 65, 83);
+    const strokeDark = rgb(41, 45, 64);
+    const inkDark = rgb(41, 45, 64);
 
     const fillBox = (x, yy, w, h, colorRgb) =>
       `${colorRgb} rg\n${x.toFixed(2)} ${yy.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f\n`;
@@ -2025,7 +2026,7 @@
         const rowOffset = ((Math.round(yy / stepY) % 2) * (stepX * 0.45)) - 14;
         for (let xx = marginX - 40 + rowOffset; xx <= pageW - marginX + 50; xx += stepX) {
           const isAlt = ((Math.round(xx / stepX) + Math.round(yy / stepY)) % 3) === 0;
-          const col = isAlt ? rgb(113, 128, 150) : rgb(53, 65, 83);
+          const col = isAlt ? rgb(113, 128, 150) : rgb(41, 45, 64);
           const tx = xx + 6;
           const ty = yy + 4;
           s += `BT\n/F2 8 Tf\n${col} rg\n${cos.toFixed(3)} ${sin.toFixed(3)} ${(-sin).toFixed(3)} ${cos.toFixed(3)} ${tx.toFixed(2)} ${ty.toFixed(2)} Tm\n(${escapePdfText(label)}) Tj\nET\n`;
@@ -2036,12 +2037,12 @@
     };
 
     const headerColors = [
-      rgb(165, 212, 247),
-      rgb(165, 229, 200),
-      rgb(197, 177, 250),
-      rgb(255, 224, 154),
-      rgb(240, 242, 246),
-      rgb(245, 166, 190)
+      rgb(156, 187, 215),
+      rgb(156, 200, 185),
+      rgb(169, 155, 214),
+      rgb(217, 193, 141),
+      rgb(240, 239, 247),
+      rgb(209, 157, 184)
     ];
 
     const drawTableHeader = () => {
@@ -2050,7 +2051,7 @@
       let cx = marginX;
       headers.forEach((h, i) => {
         const w = colWidths[i];
-        ops += fillBox(cx, topY, w, hh, headerColors[i] || rgb(197, 177, 250));
+        ops += fillBox(cx, topY, w, hh, headerColors[i] || rgb(169, 155, 214));
         ops += strokeBox(cx, topY, w, hh, strokeDark, 1.15);
         ops += textCenter(cx, w, topY + 9, h, 'F2', 8.3, inkDark);
         cx += w;
@@ -2065,7 +2066,7 @@
 
       const bannerH = 54;
       ops += fillBox(marginX + 2.5, y - bannerH - 2.5, usableW, bannerH, strokeDark);
-      ops += fillBox(marginX, y - bannerH, usableW, bannerH, rgb(165, 229, 200));
+      ops += fillBox(marginX, y - bannerH, usableW, bannerH, rgb(156, 200, 185));
       ops += strokeBox(marginX, y - bannerH, usableW, bannerH, strokeDark, 1.3);
       ops += textCenter(marginX, usableW, y - 20, `IAN FINANCE - ${title.toUpperCase()}`, 'F2', 12, inkDark);
       ops += textCenter(marginX, usableW, y - 35, `Periode: ${periodLabel}`, 'F1', 8.8, inkDark);
@@ -2078,7 +2079,7 @@
       const gap = 8;
       const cardW = (usableW - gap * Math.max(0, entries.length - 1)) / Math.max(1, entries.length);
       const cardH = 40;
-      const cardColors = [rgb(165, 212, 247), rgb(245, 166, 190), rgb(255, 224, 154)];
+      const cardColors = [rgb(156, 187, 215), rgb(209, 157, 184), rgb(217, 193, 141)];
       entries.forEach(([k, v], idx) => {
         const x = marginX + idx * (cardW + gap);
         ops += fillBox(x + 2, y - cardH - 2, cardW, cardH, strokeDark);
@@ -2104,7 +2105,7 @@
           startPage();
         }
         const totY = y - totH;
-        ops += fillBox(marginX, totY, usableW, totH, rgb(255, 224, 154));
+        ops += fillBox(marginX, totY, usableW, totH, rgb(217, 193, 141));
         ops += strokeBox(marginX, totY, usableW, totH, strokeDark, 1.2);
         ops += textCenter(marginX, usableW, totY + 9, `TOTAL ARUS KAS BERSIH : ${netCashflow}`, 'F2', 9, inkDark);
         y = totY;
@@ -2288,7 +2289,9 @@
         filename
       };
 
-      const pdfBlob = buildStructuredPdfBlob(reportPayload);
+      const pdfBlob = PDF && typeof PDF.buildPdfBlob === 'function'
+        ? PDF.buildPdfBlob(reportPayload)
+        : buildStructuredPdfBlob(reportPayload);
       triggerBlobDownload(pdfBlob, filename);
       showToast('Laporan PDF rata tengah & full-grid berhasil diunduh.', 'success');
     });
