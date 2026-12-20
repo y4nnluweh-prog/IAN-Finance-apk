@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#C8E6C9" />
   <title>IAN Finance — Smart Personal Finance Assistant</title>
   <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/webp" href="./logo.webp" />
+  <link rel="apple-touch-icon" href="./logo.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
@@ -21,7 +23,7 @@
   <div id="pin-screen" class="pin-overlay">
     <div class="pin-card">
       <div class="brand" style="justify-content:center; margin-bottom:14px;">
-        <div class="brand-badge">IF</div>
+        <img src="./logo.webp" alt="IAN Finance" class="brand-logo" />
         <div style="text-align:left;">
           <h1>IAN Finance</h1>
           <small>Smart Personal Finance</small>
@@ -50,10 +52,10 @@
 
   <!-- APP SHELL -->
   <div id="app" class="app-shell hidden">
-    <!-- Sidebar Desktop/Tablet -->
+    <!-- Sidebar Desktop/Tablet & Navigation Drawer Mobile -->
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-badge">IF</div>
+        <img src="./logo.webp" alt="IAN Finance" class="brand-logo" />
         <div>
           <h1>IAN Finance</h1>
           <small>Smart Assistant</small>
@@ -77,11 +79,15 @@
         <button class="btn btn-warn" style="width:100%;" id="btn-lock-now">🔒 Kunci Aplikasi</button>
       </div>
     </aside>
+    <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
 
     <!-- Main Area -->
     <div class="main-area">
       <header class="topbar">
-        <h2 class="topbar-title" id="page-title">Dashboard</h2>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button class="btn btn-sm hamburger-btn" id="btn-menu-drawer" aria-label="Buka Menu">☰</button>
+          <h2 class="topbar-title" id="page-title">Dashboard</h2>
+        </div>
         <div class="topbar-actions">
           <button class="btn btn-sm" id="btn-toggle-theme" title="Ganti Tema">🌗 Tema</button>
           <button class="btn btn-sm btn-primary" id="btn-quick-tx">+ Transaksi</button>
