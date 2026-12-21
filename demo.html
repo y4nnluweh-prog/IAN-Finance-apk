@@ -16,6 +16,10 @@
       --surface: #fffdf7;
       --shadow: 5px 5px 0 var(--ink);
       --border: 3px solid var(--ink);
+      --frame-w: 360px;
+      --frame-h: 740px;
+      --app-w: 400px;
+      --scale: 0.84; /* 336px / 400px */
     }
 
     * {
@@ -88,8 +92,8 @@
     /* Bingkai iPhone Neo-Brutalist bersih */
     .iphone-frame {
       position: relative;
-      width: 360px;
-      height: 740px;
+      width: var(--frame-w);
+      height: var(--frame-h);
       padding: 12px;
       border-radius: 50px;
       background: #1e1b2e;
@@ -109,14 +113,14 @@
       height: 100%;
       border-radius: 38px;
       overflow: hidden;
-      background: #fffdf7;
+      background: var(--surface);
     }
 
-    /* Status bar khusus di ATAS iframe (bukan overlay) */
+    /* Status bar khusus di ATAS iframe (tidak menumpuk header aplikasi) */
     .iphone-statusbar {
       height: 36px;
       flex-shrink: 0;
-      background: #fffdf7;
+      background: var(--surface);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -144,18 +148,29 @@
       box-shadow: inset 0 0 2px #60a5fa;
     }
 
-    .iphone-screen iframe {
+    /* Wrapper scaling iframe agar header & menu bawah tampil utuh */
+    .iframe-wrap {
       flex: 1;
       width: 100%;
+      overflow: hidden;
+      position: relative;
+      background: var(--surface);
+    }
+
+    .iframe-wrap iframe {
+      width: var(--app-w);
+      height: calc(100% / var(--scale));
       border: none;
-      background: #fffdf7;
+      transform: scale(var(--scale));
+      transform-origin: top left;
+      background: var(--surface);
     }
 
     /* Home indicator bar */
     .iphone-homebar {
       height: 16px;
       flex-shrink: 0;
-      background: #fffdf7;
+      background: var(--surface);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -165,7 +180,7 @@
       width: 112px;
       height: 4px;
       border-radius: 999px;
-      background: #1e1b2e;
+      background: var(--ink);
       opacity: 0.28;
     }
 
@@ -271,12 +286,13 @@
     }
 
     @media (max-width: 860px) {
+      :root {
+        --frame-w: 336px;
+        --frame-h: 690px;
+        --scale: 0.78; /* 312px / 400px */
+      }
       .float-card {
         display: none;
-      }
-      .iphone-frame {
-        width: 336px;
-        height: 690px;
       }
     }
   </style>
@@ -304,11 +320,13 @@
         <div class="iphone-statusbar">
           <div class="dynamic-island"></div>
         </div>
-        <iframe
-          src="./index.html?demo=1"
-          title="IAN Finance Live Demo Dashboard"
-          loading="lazy">
-        </iframe>
+        <div class="iframe-wrap">
+          <iframe
+            src="./index.html?demo=1"
+            title="IAN Finance Live Demo Dashboard"
+            loading="lazy">
+          </iframe>
+        </div>
         <div class="iphone-homebar"><span></span></div>
       </div>
     </div>
