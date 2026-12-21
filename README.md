@@ -14,13 +14,13 @@
 ## 🌐 Live Preview
 
 <p align="center">
-  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/?demo=1">
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
     <img src="https://img.shields.io/badge/🚀_LIVE_DEMO-OPEN_DASHBOARD-2EA44F?style=for-the-badge" alt="Live Demo">
   </a>
 </p>
 
 <p align="center">
-  Explore the IAN Finance dashboard directly in your browser without creating an account or entering a PIN.
+  Explore the IAN Finance dashboard directly in your browser inside an interactive iPhone frame without creating an account or entering a PIN.
 </p>
 
 ## Fitur Utama
@@ -67,6 +67,7 @@ IAN-Finance-apk/
 ├── ai.js
 ├── app.js
 ├── db.js
+├── demo.html
 ├── index.html
 ├── logo.webp
 ├── manifest.json
@@ -83,6 +84,7 @@ IAN-Finance-apk/
 | `ai.js` | Logika interaksi dengan layanan AI |
 | `app.js` | Logika utama aplikasi dan antarmuka |
 | `db.js` | Pengelolaan penyimpanan data lokal (IndexedDB) |
+| `demo.html` | Halaman pratinjau interaktif Live Demo (tampilan iPhone) |
 | `index.html` | Halaman utama dan struktur dasar aplikasi |
 | `logo.webp` | Aset logo aplikasi |
 | `manifest.json` | Konfigurasi Web App Manifest (PWA) |
