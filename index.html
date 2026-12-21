@@ -2,481 +2,39 @@
 <html lang="id" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#C8E6C9" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <title>IAN Finance — Smart Personal Finance</title>
-
+  <title>IAN Finance — Smart Personal Finance Assistant</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/webp" href="./logo.webp" />
+  <link rel="apple-touch-icon" href="./logo.webp" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=6" />
+  <!-- Library opsional untuk PDF & Grafik (memiliki fallback jika offline) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
-    :root {
-      --mint: #C8E6C9;
-      --pink: #FFD6E0;
-      --yellow: #FFF0B3;
-      --lavender: #DCD4FF;
-      --sky: #CDE8FF;
-      --peach: #FFD8C2;
-      --coral: #F6A6A9;
-      --lilac: #E5D4FA;
-      --aqua: #B8EFEA;
-      --cream: #FFFDF5;
-      --soft-gray: #F0EFEA;
-      --ink: #292929;
-
-      --amethyst: #DCD4FF;
-      --cloud-blue: #CDE8FF;
-      --dream-pink: #FFD6E0;
-      --mint-cloud: #C8E6C9;
-      --butter-cream: #FFF0B3;
-      --soft-lilac: #E5D4FA;
-      --baby-blue: #CDE8FF;
-      --rose-coral: #F6A6A9;
-      --aqua-mist: #B8EFEA;
-      --periwinkle: #D4DCFF;
-      --soft-lemon: #FFF3BF;
-
-      --income: #4EAA78;
-      --expense: #F08080;
-      --savings: #7C5FD3;
-      --warning: #F5B45B;
-      --success: #4EAA78;
-      --danger: #F08080;
-      --info: #6FA7D8;
-
-      --bg: var(--cream);
-      --surface: #FFFFFF;
-      --surface-elevated: #FFFDF9;
-      --surface-alt: var(--soft-gray);
-      --overlay: rgba(41, 45, 64, 0.52);
-      --input-bg: #FFFFFF;
-
-      --text: var(--ink);
-      --text-secondary: #3A3A3A;
-      --text-tertiary: #4E4E4E;
-      --text-muted: #5A5A5A;
-      --placeholder: #8C8C8C;
-      --pastel-ink: #292929;
-
-      --border: #292929;
-      --shadow: 3px 3px 0px #292929;
-      --shadow-sm: 2px 2px 0px #292929;
-      --radius: 16px;
-      --radius-sm: 12px;
-      --font: 'Plus Jakarta Sans', 'Nunito', system-ui, -apple-system, sans-serif;
-
-      --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
-      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-
-    /* FINAL DESIGN SYSTEM — AMETHYST CLOUD NIGHT */
-    [data-theme="dark"],
-    [data-theme="night"] {
-      --bg: #3C4054;
-      --surface: #4D526A;
-      --surface-elevated: #575D76;
-      --surface-alt: #484D64;
-      --overlay: rgba(41, 45, 64, 0.72);
-      --input-bg: #484D64;
-
-      --text: #F0EFF7;
-      --text-secondary: #D0D0E0;
-      --text-tertiary: #B9BBD0;
-      --text-muted: #969BB3;
-      --placeholder: #81879F;
-      --pastel-ink: #292D40;
-      --border: #292D40;
-
-      --shadow: 3px 3px 0px #292D40;
-      --shadow-sm: 2px 2px 0px #292D40;
-
-      --amethyst: #A99BD6;
-      --cloud-blue: #9CBBD7;
-      --dream-pink: #D19DB8;
-      --mint-cloud: #9CC8B9;
-      --butter-cream: #D9C18D;
-      --soft-lilac: #BBA9D9;
-      --baby-blue: #9CB9D6;
-      --peach: #D4AA96;
-      --rose-coral: #D18FA5;
-      --aqua-mist: #91C5C2;
-      --periwinkle: #9DA7D7;
-      --soft-lemon: #D7CA91;
-
-      --lavender: var(--amethyst);
-      --sky: var(--cloud-blue);
-      --pink: var(--dream-pink);
-      --mint: var(--mint-cloud);
-      --yellow: var(--butter-cream);
-      --lilac: var(--soft-lilac);
-      --coral: var(--rose-coral);
-      --aqua: var(--aqua-mist);
-
-      --income: #9CC8B9;
-      --expense: #D19DB8;
-      --savings: #A99BD6;
-      --warning: #D9C18D;
-      --success: #91C7A9;
-      --danger: #D18FA5;
-      --info: #9CBBD7;
-    }
-
-    /* Pastikan teks di atas kartu & elemen pastel tetap kontras (#292D40) */
-    [data-theme="dark"] .card-mint,
-    [data-theme="dark"] .card-pink,
-    [data-theme="dark"] .card-yellow,
-    [data-theme="dark"] .card-lavender,
-    [data-theme="dark"] .card-sky,
-    [data-theme="dark"] .card-mint *,
-    [data-theme="dark"] .card-pink *,
-    [data-theme="dark"] .card-yellow *,
-    [data-theme="dark"] .card-lavender *,
-    [data-theme="dark"] .card-sky *,
-    [data-theme="dark"] .btn-primary,
-    [data-theme="dark"] .btn-danger,
-    [data-theme="dark"] .btn-info,
-    [data-theme="dark"] .btn-warn,
-    [data-theme="dark"] .nav-btn.active,
-    [data-theme="dark"] .brand,
-    [data-theme="dark"] .brand *,
-    [data-theme="dark"] .brand-badge,
-    [data-theme="dark"] .chat-msg.user,
-    [data-theme="dark"] .toast-success,
-    [data-theme="dark"] .toast-error,
-    [data-theme="dark"] .toast-warning,
-    [data-theme="dark"] .badge,
-    [data-theme="dark"] .bio-badge,
-    [data-theme="dark"] .btn-bio-pin,
-    [data-theme="dark"] .btn-install-app,
-    [data-theme="dark"] .btn-download-apk,
-    [data-theme="night"] .card-mint,
-    [data-theme="night"] .card-pink,
-    [data-theme="night"] .card-yellow,
-    [data-theme="night"] .card-lavender,
-    [data-theme="night"] .card-sky,
-    [data-theme="night"] .card-mint *,
-    [data-theme="night"] .card-pink *,
-    [data-theme="night"] .card-yellow *,
-    [data-theme="night"] .card-lavender *,
-    [data-theme="night"] .card-sky *,
-    [data-theme="night"] .btn-primary,
-    [data-theme="night"] .btn-danger,
-    [data-theme="night"] .btn-info,
-    [data-theme="night"] .btn-warn,
-    [data-theme="night"] .nav-btn.active,
-    [data-theme="night"] .brand,
-    [data-theme="night"] .brand *,
-    [data-theme="night"] .brand-badge,
-    [data-theme="night"] .chat-msg.user,
-    [data-theme="night"] .toast-success,
-    [data-theme="night"] .toast-error,
-    [data-theme="night"] .toast-warning,
-    [data-theme="night"] .badge,
-    [data-theme="night"] .bio-badge,
-    [data-theme="night"] .btn-bio-pin,
-    [data-theme="night"] .btn-install-app,
-    [data-theme="night"] .btn-download-apk {
-      color: var(--pastel-ink) !important;
-    }
-
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      font-family: var(--font);
-      background: var(--bg);
-      color: var(--text);
-      overflow-x: hidden;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body, .sidebar, .topbar, .card, .btn, .modal, .field input, .field select, .field textarea, .chat-box, .toast,
-    .bio-profile-card, .app-download-card, .btn-bio-pin, .btn-install-app, .btn-download-apk {
-      transition:
-        background-color 0.25s ease,
-        border-color 0.25s ease,
-        color 0.25s ease,
-        transform 0.22s var(--ease-spring),
-        box-shadow 0.22s var(--ease-fluid);
-    }
-
-    /* Sembunyikan kartu download saat standalone / APK / WebView */
-    [data-standalone="1"] .app-download-card,
-    [data-standalone="1"] [data-download-card],
-    [data-standalone="1"] #download-card,
-    [data-standalone="1"] .download-card,
-    [data-standalone="1"] #install-app-card,
-    [data-standalone="1"] .install-app-card,
-    .ian-hidden-standalone {
-      display: none !important;
-    }
-
-    /* Cegah duplikasi kartu sidik jari di halaman Profil */
-    .bio-profile-card ~ .bio-profile-card,
-    [data-bio-card="1"] ~ [data-bio-card="1"] {
-      display: none !important;
-    }
-
-    /* App Shell */
-    .app-shell { display: flex; min-height: 100vh; }
-
-    .sidebar {
-      width: 248px;
-      background: var(--surface);
-      border-right: 2.5px solid var(--border);
-      padding: 16px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
-      flex-shrink: 0;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      background: var(--mint);
-      border: 2.5px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow-sm);
-      margin-bottom: 10px;
-      color: var(--pastel-ink);
-    }
-    .brand-badge {
-      width: 36px; height: 36px;
-      border-radius: 10px;
-      background: var(--yellow);
-      border: 2px solid var(--border);
-      display: grid; place-items: center;
+    /* Warna khusus tombol Hapus & Backspace di keypad PIN agar kontras dengan angka */
+    #pin-keypad button[data-key="clear"] {
+      background: #FFF0B3 !important;
+      color: #292929 !important;
+      font-size: 13px;
       font-weight: 800;
-      color: var(--pastel-ink);
     }
-    .brand h1 { margin: 0; font-size: 16px; line-height: 1.1; }
-    .brand small { font-size: 11px; color: var(--pastel-ink); opacity: 0.82; }
-
-    .nav-btn {
-      display: flex; align-items: center; gap: 10px;
-      width: 100%; padding: 9px 12px;
-      background: transparent;
-      color: var(--text-secondary);
-      border: 2px solid transparent;
-      border-radius: var(--radius-sm);
-      font-family: inherit; font-weight: 700; font-size: 13.5px;
-      cursor: pointer; text-align: left;
-      will-change: transform, box-shadow;
+    #pin-keypad button[data-key="back"] {
+      background: #FFD6E0 !important;
+      color: #292929 !important;
+      font-size: 16px;
+      font-weight: 800;
     }
-    .nav-btn:hover { background: var(--surface-alt); color: var(--text); }
-    .nav-btn.active {
-      background: var(--lavender);
-      border-color: var(--border);
-      box-shadow: var(--shadow-sm);
-      color: var(--pastel-ink);
+    #pin-keypad button[data-key="clear"]:active,
+    #pin-keypad button[data-key="back"]:active {
+      filter: brightness(0.95);
     }
 
-    .main-area {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      padding-bottom: 16px;
-    }
-
-    .topbar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 12px;
-      padding: 10px 12px;
-      background: var(--surface);
-      border-bottom: 2px solid var(--border);
-      position: sticky; top: 0; z-index: 20;
-    }
-    .topbar-title { margin: 0; font-size: 15.5px; font-weight: 800; color: var(--text); }
-    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-    .content {
-      padding: 12px 12px 24px;
-      max-width: 1280px;
-      width: 100%;
-      margin: 0 auto;
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .two-col {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .card {
-      background: var(--surface);
-      color: var(--text);
-      border: 2px solid var(--border);
-      border-radius: 14px;
-      box-shadow: 2.5px 2.5px 0px var(--border);
-      padding: 12px;
-    }
-    .card.elevated { background: var(--surface-elevated); }
-    .card-mint { background: var(--mint); color: var(--pastel-ink); }
-    .card-pink { background: var(--pink); color: var(--pastel-ink); }
-    .card-yellow { background: var(--yellow); color: var(--pastel-ink); }
-    .card-lavender { background: var(--lavender); color: var(--pastel-ink); }
-    .card-sky { background: var(--sky); color: var(--pastel-ink); }
-
-    .stats-grid .card {
-      padding: 10px 12px;
-      border-radius: 13px;
-      box-shadow: 2px 2px 0px var(--border);
-    }
-
-    .stat-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 2px; line-height: 1.2; }
-    .card-mint .stat-label,
-    .card-pink .stat-label,
-    .card-yellow .stat-label,
-    .card-lavender .stat-label,
-    .card-sky .stat-label {
-      color: var(--pastel-ink);
-      opacity: 0.85;
-    }
-    .stat-value { font-size: 15px; font-weight: 800; word-break: break-word; line-height: 1.25; }
-
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 8px 14px;
-      border: 2.5px solid var(--border);
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-sm);
-      font-family: inherit; font-weight: 700; font-size: 13px;
-      background: var(--surface-elevated); color: var(--text);
-      cursor: pointer;
-      will-change: transform, box-shadow;
-    }
-    @media (hover: hover) {
-      .btn:hover, .nav-btn:hover, .btn-bio-pin:hover, .btn-install-app:hover, .btn-download-apk:hover {
-        transform: translate3d(-1.5px, -1.5px, 0);
-        box-shadow: 4px 4px 0px var(--border);
-      }
-    }
-    .btn:active, .nav-btn:active, .keypad button:active, .btn-bio-pin:active, .btn-install-app:active, .btn-download-apk:active {
-      transform: translate3d(2px, 2px, 0) scale(0.95);
-      box-shadow: 0px 0px 0px var(--border);
-      transition-duration: 0.09s;
-    }
-    .stats-grid .card:active {
-      transform: translate3d(1px, 1px, 0) scale(0.978);
-      box-shadow: 1px 1px 0px var(--border);
-    }
-    .btn-primary { background: var(--mint); color: var(--pastel-ink); }
-    .btn-danger { background: var(--pink); color: var(--pastel-ink); }
-    .btn-info { background: var(--sky); color: var(--pastel-ink); }
-    .btn-warn { background: var(--yellow); color: var(--pastel-ink); }
-    .btn-sm { padding: 5px 10px; font-size: 12px; }
-
-    .form-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field.full { grid-column: 1 / -1; }
-    .field label { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
-    .field input, .field select, .field textarea {
-      width: 100%;
-      padding: 9px 11px;
-      border: 2px solid var(--border);
-      border-radius: 10px;
-      background: var(--input-bg);
-      color: var(--text);
-      font-family: inherit; font-size: 13.5px;
-    }
-    .field input::placeholder, .field textarea::placeholder { color: var(--placeholder); }
-    .field input:focus, .field select:focus, .field textarea:focus {
-      outline: none;
-      box-shadow: 0 0 0 3px var(--lavender);
-    }
-
-    .table-wrap { width: 100%; overflow-x: auto; }
-    table.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    table.data-table th, table.data-table td {
-      padding: 9px 10px;
-      border-bottom: 1.5px solid var(--border);
-      text-align: left;
-      vertical-align: middle;
-      color: var(--text);
-    }
-    table.data-table th { background: var(--surface-alt); font-weight: 800; color: var(--text-secondary); }
-
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border: 1.5px solid var(--border);
-      border-radius: 999px;
-      font-size: 11px; font-weight: 800;
-      color: var(--pastel-ink);
-    }
-    .badge-income { background: var(--mint); }
-    .badge-expense { background: var(--pink); }
-    .badge-transfer { background: var(--sky); }
-    .badge-warn { background: var(--yellow); }
-
-    .progress {
-      width: 100%; height: 12px;
-      background: var(--surface-alt);
-      border: 2px solid var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-    .progress > span { display: block; height: 100%; background: var(--income); transition: width 0.7s var(--ease-fluid); }
-    .progress > span.warn { background: var(--warning); }
-    .progress > span.danger { background: var(--expense); }
-
-    .empty-state {
-      text-align: center;
-      padding: 26px 14px;
-      color: var(--text-muted);
-      font-weight: 600;
-    }
-
-    .bottom-nav { display: none !important; }
-
-    /* PIN Lock Screen */
-    .pin-overlay {
-      position: fixed; inset: 0; z-index: 100;
-      background: var(--bg);
-      display: flex; align-items: center; justify-content: center;
-      padding: 20px;
-    }
-    .pin-card {
-      width: 100%; max-width: 340px;
-      background: var(--surface);
-      border: 3px solid var(--border);
-      border-radius: 22px;
-      box-shadow: 5px 5px 0px var(--border);
-      padding: 22px;
-      text-align: center;
-    }
-    .pin-dots { display: flex; justify-content: center; gap: 10px; margin: 16px 0; }
-    .pin-dot {
-      width: 16px; height: 16px; border-radius: 50%;
-      border: 2.5px solid var(--border); background: var(--surface-alt);
-    }
-    .pin-dot.filled { background: var(--yellow); }
-    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
-    .keypad button {
-      padding: 14px; font-size: 18px; font-weight: 800;
-      border: 2.5px solid var(--border); border-radius: 14px;
-      background: var(--surface-elevated); color: var(--text);
-      box-shadow: var(--shadow-sm); cursor: pointer;
-    }
-
-    /* Plug-in Sidik Jari (Biometrik) */
     .bio-divider {
       display: flex;
       align-items: center;
@@ -484,7 +42,7 @@
       margin: 12px 0 10px;
       font-size: 11px;
       font-weight: 800;
-      color: var(--text-muted);
+      color: var(--text-muted, #666666);
       letter-spacing: 0.4px;
     }
     .bio-divider::before,
@@ -495,9 +53,7 @@
       background: rgba(0, 0, 0, 0.14);
     }
     [data-theme="dark"] .bio-divider::before,
-    [data-theme="dark"] .bio-divider::after,
-    [data-theme="night"] .bio-divider::before,
-    [data-theme="night"] .bio-divider::after {
+    [data-theme="dark"] .bio-divider::after {
       background: rgba(255, 255, 255, 0.18);
     }
     .btn-bio-pin {
@@ -510,18 +66,22 @@
       font-size: 13.5px;
       font-weight: 800;
       border-radius: 12px;
-      border: 2.5px solid var(--border);
-      background: var(--lavender);
-      color: var(--pastel-ink);
-      box-shadow: var(--shadow-sm);
+      border: 2.5px solid #292929;
+      background: #DCD4FF;
+      color: #292929;
+      box-shadow: 2px 2px 0 #292929;
       cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-bio-pin:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
     }
     .bio-profile-card {
-      background: var(--surface);
-      color: var(--text);
-      border: 2.5px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
+      background: var(--surface, #FFFFFF);
+      border: 2.5px solid #292929;
+      border-radius: 16px;
+      box-shadow: 4px 4px 0 #292929;
       padding: 14px;
       margin: 14px 0;
     }
@@ -532,301 +92,312 @@
       font-size: 11px;
       font-weight: 800;
       border-radius: 999px;
-      border: 2px solid var(--border);
-      color: var(--pastel-ink);
-      white-space: nowrap;
+      border: 2px solid #292929;
+      color: #292929;
     }
-    .bio-badge.on { background: var(--mint); }
-    .bio-badge.off { background: var(--yellow); }
-
-    /* Kartu Download Aplikasi */
-    .app-download-card {
-      background: var(--surface);
-      color: var(--text);
-      border: 2.5px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      padding: 14px;
-      margin: 14px 0 8px;
-    }
-    .app-download-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .btn-install-app,
-    .btn-download-apk {
-      flex: 1 1 135px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 10px 12px;
-      border-radius: var(--radius-sm);
-      border: 2.5px solid var(--border);
-      box-shadow: var(--shadow-sm);
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--pastel-ink);
-      text-decoration: none;
-      cursor: pointer;
-    }
-    .btn-install-app { background: var(--mint); }
-    .btn-download-apk { background: var(--lavender); }
-
-    /* AI Chat */
-    .chat-box {
-      height: 360px; overflow-y: auto; scroll-behavior: smooth;
-      display: flex; flex-direction: column; gap: 10px;
-      padding: 12px; background: var(--surface-alt);
-      border: 2px solid var(--border); border-radius: 14px; margin-bottom: 10px;
-    }
-    @keyframes bubblePop {
-      0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.95); }
-      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    }
-    .chat-msg {
-      max-width: 85%; padding: 10px 13px;
-      border: 2px solid var(--border); border-radius: 14px;
-      white-space: pre-wrap; font-size: 13.5px; line-height: 1.45;
-      animation: bubblePop 0.32s var(--ease-spring) both;
-    }
-    .chat-msg.user { align-self: flex-end; background: var(--sky); color: var(--pastel-ink); }
-    .chat-msg.model { align-self: flex-start; background: var(--surface-elevated); color: var(--text); }
-
-    /* Toast */
-    .toast-container {
-      position: fixed; right: 16px; bottom: 20px; z-index: 200;
-      display: flex; flex-direction: column; gap: 8px;
-    }
-    .toast {
-      padding: 10px 14px; border: 2px solid var(--border);
-      border-radius: 12px; box-shadow: var(--shadow-sm);
-      background: var(--surface-elevated); color: var(--text); font-size: 13px; font-weight: 700;
-      opacity: 0; transform: translate3d(24px, 0, 0);
-      transition: all 0.25s var(--ease-fluid);
-    }
-    .toast.show { opacity: 1; transform: translate3d(0, 0, 0); }
-    .toast-success { background: var(--success); color: var(--pastel-ink); }
-    .toast-error { background: var(--danger); color: var(--pastel-ink); }
-    .toast-warning { background: var(--warning); color: var(--pastel-ink); }
-
-    /* Modal */
-    @keyframes sheetSlideUp {
-      0% { opacity: 0; transform: translate3d(0, 48px, 0) scale(0.96); }
-      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    }
-    .modal-backdrop {
-      position: fixed; inset: 0; z-index: 80;
-      background: var(--overlay);
-      display: flex; align-items: center; justify-content: center;
-      padding: 16px;
-    }
-    .modal {
-      width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
-      background: var(--surface); color: var(--text); border: 3px solid var(--border);
-      border-radius: 18px; box-shadow: 5px 5px 0px var(--border); padding: 18px;
-      animation: sheetSlideUp 0.32s var(--ease-fluid) both;
-    }
-
-    @keyframes fluidEnter {
-      0% { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.975); }
-      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    }
-    .content > *, .stats-grid .card { animation: fluidEnter 0.42s var(--ease-fluid) both; }
-
-    @keyframes checkPop {
-      0% { transform: scale(0) rotate(-18deg); opacity: 0; }
-      65% { transform: scale(1.15) rotate(6deg); opacity: 1; }
-      100% { transform: scale(1) rotate(0deg); opacity: 1; }
-    }
-    .success-check-pop {
-      position: fixed; top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
-      width: 74px; height: 74px; border-radius: 50%;
-      background: var(--mint); color: var(--pastel-ink);
-      border: 3px solid var(--border); box-shadow: 4px 4px 0px var(--border);
-      display: grid; place-items: center; font-size: 34px; font-weight: 800;
-      z-index: 300; pointer-events: none;
-      animation: checkPop 0.45s var(--ease-spring) forwards;
-    }
-    @keyframes confettiFall {
-      0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 1; }
-      100% { transform: translate3d(var(--dx), 140px, 0) rotate(360deg); opacity: 0; }
-    }
-    .confetti-dot {
-      position: fixed; width: 9px; height: 9px;
-      border: 1.5px solid var(--border); border-radius: 3px;
-      z-index: 299; pointer-events: none;
-      animation: confettiFall 0.9s var(--ease-fluid) forwards;
-    }
-
-    @keyframes mascotIdle {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-2.5px); }
-    }
-    @keyframes mascotJump {
-      0% { transform: translateY(0) scale(1); }
-      35% { transform: translateY(-10px) scale(1.1, 0.92); }
-      70% { transform: translateY(0) scale(0.95, 1.05); }
-      100% { transform: translateY(0) scale(1); }
-    }
-    .brand-logo {
-      width: 40px; height: 40px; max-width: 40px; max-height: 40px;
-      border-radius: 10px; border: 2px solid var(--border);
-      object-fit: cover; background: var(--mint); flex-shrink: 0; display: block;
-      animation: mascotIdle 3.2s ease-in-out infinite;
-    }
-    .brand-logo.mascot-jump { animation: mascotJump 0.5s var(--ease-spring); }
-
-    .hamburger-btn { display: none; font-size: 16px; padding: 5px 9px; line-height: 1; }
-    .drawer-backdrop { position: fixed; inset: 0; background: var(--overlay); z-index: 45; }
-
-    .two-col canvas { max-height: 200px; }
-    #chart-doughnut { max-height: 190px; margin: 0 auto; }
-
+    .bio-badge.on { background: #C8E6C9; }
+    .bio-badge.off { background: #FFF0B3; }
     .hidden { display: none !important; }
-
-    @media (max-width: 1024px) {
-      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 768px) {
-      .hamburger-btn { display: inline-flex; }
-      .sidebar {
-        display: flex; position: fixed; top: 0; left: 0; bottom: 0;
-        width: 264px; z-index: 50;
-        transform: translateX(-105%);
-        transition: transform 0.3s var(--ease-fluid);
-        box-shadow: 4px 0 0px var(--border);
-      }
-      .sidebar.drawer-open { transform: translateX(0); }
-      .two-col, .form-grid { grid-template-columns: 1fr; }
-      .modal-backdrop { align-items: flex-end; padding: 0; }
-      .modal {
-        max-width: 100%; border-radius: 22px 22px 0 0;
-        border-bottom: none; box-shadow: 0 -4px 0px var(--border);
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .content > *, .stats-grid .card, .chat-msg, .modal,
-      .success-check-pop, .confetti-dot, .brand-logo { animation: none !important; }
-      body, .sidebar, .topbar, .card, .btn, .modal, .progress > span, .chat-box, .toast,
-      .bio-profile-card, .app-download-card, .btn-bio-pin, .btn-install-app, .btn-download-apk {
-        transition: none !important;
-      }
-    }
   </style>
-
-  <!-- Deteksi awal standalone/APK agar kartu download tidak sempat berkedip -->
-  <script>
-    (() => {
-      const mq = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
-      const ios = Boolean(window.navigator.standalone);
-      const ua = String(navigator.userAgent || '');
-      const wv = /;\s*wv\)|Version\/[\d.]+.*Chrome\/.*Mobile Safari/i.test(ua) ||
-        Boolean(window.AndroidInterface || window.IANNative || window.WebViewBridge || window.Capacitor || window.cordova);
-      if (mq || ios || wv) {
-        document.documentElement.setAttribute('data-standalone', '1');
-      }
-    })();
-  </script>
 </head>
 <body>
-  <!-- PIN Lock Screen -->
-  <section id="pin-screen" class="pin-overlay hidden" aria-label="Kunci PIN">
+
+  <!-- PIN LOCK SCREEN -->
+  <div id="pin-screen" class="pin-overlay">
     <div class="pin-card">
-      <div class="brand" style="justify-content:center; margin-bottom:12px;">
-        <div class="brand-badge">IF</div>
-        <div>
-          <h1 style="font-size:15px;">IAN Finance</h1>
-          <small>Keamanan Lokal</small>
+      <div class="brand" style="justify-content:center; margin-bottom:14px;">
+        <img src="./logo.webp" alt="IAN Finance" class="brand-logo" />
+        <div style="text-align:left;">
+          <h1>IAN Finance</h1>
+          <small>Smart Personal Finance</small>
         </div>
       </div>
-      <h2 id="pin-title" style="margin:0; font-size:18px;">Masukkan PIN</h2>
-      <p id="pin-subtitle" style="margin:6px 0 0; font-size:12.5px; color:var(--text-muted);">Masukkan 6 digit PIN untuk membuka IAN Finance</p>
-      <div id="pin-dots" class="pin-dots">
+      <h2 id="pin-title" style="margin:6px 0 4px; font-size:17px;">Masukkan PIN</h2>
+      <p id="pin-subtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">Masukkan 6 digit PIN untuk membuka IAN Finance</p>
+
+      <div class="pin-dots" id="pin-dots">
         <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
         <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
       </div>
-      <div id="pin-error" style="min-height:18px; font-size:12px; font-weight:700; color:var(--danger);"></div>
-      <div id="pin-keypad" class="keypad">
-        <button type="button" data-key="1">1</button>
-        <button type="button" data-key="2">2</button>
-        <button type="button" data-key="3">3</button>
-        <button type="button" data-key="4">4</button>
-        <button type="button" data-key="5">5</button>
-        <button type="button" data-key="6">6</button>
-        <button type="button" data-key="7">7</button>
-        <button type="button" data-key="8">8</button>
-        <button type="button" data-key="9">9</button>
-        <button type="button" data-key="clear">C</button>
+
+      <div id="pin-error" style="min-height:18px; font-size:12px; font-weight:700; color:var(--expense);"></div>
+
+      <div class="keypad" id="pin-keypad">
+        <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+        <button type="button" data-key="clear">Hapus</button>
         <button type="button" data-key="0">0</button>
         <button type="button" data-key="back">⌫</button>
       </div>
-    </div>
-  </section>
 
-  <!-- Main App Shell -->
+      <!-- Tombol Sidik Jari (otomatis muncul jika sudah ditambahkan di Profil) -->
+      <div id="pin-bio-wrap" class="hidden">
+        <div class="bio-divider">ATAU</div>
+        <button type="button" id="btn-bio-login" class="btn-bio-pin">
+          <span aria-hidden="true">👆</span>
+          <span>Masuk dengan Sidik Jari</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
   <div id="app" class="app-shell hidden">
-    <aside class="sidebar" aria-label="Navigasi Utama">
+    <!-- Sidebar Desktop/Tablet & Navigation Drawer Mobile -->
+    <aside class="sidebar">
       <div class="brand">
-        <img src="./icon-192.png" alt="IAN" class="brand-logo" onerror="this.style.display='none'" />
+        <img src="./logo.webp" alt="IAN Finance" class="brand-logo" />
         <div>
           <h1>IAN Finance</h1>
-          <small>IDR • WIB</small>
+          <small>Smart Assistant</small>
         </div>
       </div>
-
-      <nav id="sidebar-nav" style="display:flex; flex-direction:column; gap:4px;">
+      <nav id="sidebar-nav">
         <button type="button" class="nav-btn active" data-page="dashboard">🏠 Dashboard</button>
         <button type="button" class="nav-btn" data-page="transactions">💸 Transaksi</button>
         <button type="button" class="nav-btn" data-page="accounts">👛 Akun & Dompet</button>
         <button type="button" class="nav-btn" data-page="installments">📅 Cicilan</button>
-        <button type="button" class="nav-btn" data-page="vehicles">🛵 Kendaraan</button>
+        <button type="button" class="nav-btn" data-page="vehicles">🛵 Kendaraan & Servis</button>
         <button type="button" class="nav-btn" data-page="savings">🎯 Tabungan</button>
         <button type="button" class="nav-btn" data-page="debts">🤝 Utang & Piutang</button>
         <button type="button" class="nav-btn" data-page="budgets">📊 Anggaran</button>
         <button type="button" class="nav-btn" data-page="calendar">🗓️ Kalender</button>
         <button type="button" class="nav-btn" data-page="ai">🤖 Asisten AI</button>
         <button type="button" class="nav-btn" data-page="reports">📄 Laporan PDF</button>
-        <button type="button" class="nav-btn" data-page="settings">⚙️ Profil</button>
+        <button type="button" class="nav-btn" data-page="settings">👤 Profil</button>
       </nav>
-
-      <div style="margin-top:auto; padding-top:8px;">
-        <button type="button" class="btn btn-danger" id="btn-lock-now" style="width:100%;">🔒 Kunci Aplikasi</button>
+      <div style="margin-top:auto; padding-top:12px;">
+        <button type="button" class="btn btn-warn" style="width:100%;" id="btn-lock-now">🔒 Kunci Aplikasi</button>
       </div>
     </aside>
-
     <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
 
+    <!-- Main Area -->
     <div class="main-area">
       <header class="topbar">
-        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
-          <button type="button" class="btn hamburger-btn" id="btn-menu-drawer" aria-label="Menu">☰</button>
-          <h2 id="page-title" class="topbar-title">Dashboard Utama</h2>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="btn btn-sm hamburger-btn" id="btn-menu-drawer" aria-label="Buka Menu">☰</button>
+          <h2 class="topbar-title" id="page-title">Dashboard</h2>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-sm" id="btn-toggle-theme" title="Ganti Tema">🌓</button>
+          <button type="button" class="btn btn-sm" id="btn-toggle-theme" title="Ganti Tema">🌗 Tema</button>
           <button type="button" class="btn btn-sm btn-primary" id="btn-quick-tx">+ Transaksi</button>
         </div>
       </header>
-
-      <main id="page-content" class="content"></main>
+      <main class="content" id="page-content"></main>
     </div>
+
+    <!-- Bottom Navigation Mobile -->
+    <nav class="bottom-nav" id="bottom-nav">
+      <button type="button" class="active" data-page="dashboard">🏠<span>Beranda</span></button>
+      <button type="button" data-page="transactions">💸<span>Transaksi</span></button>
+      <button type="button" data-page="accounts">👛<span>Akun</span></button>
+      <button type="button" data-page="ai">🤖<span>AI</span></button>
+      <button type="button" data-page="settings">👤<span>Profil</span></button>
+    </nav>
   </div>
 
-  <!-- Modal -->
+  <!-- MODAL CONTAINER -->
   <div id="modal-backdrop" class="modal-backdrop hidden">
-    <div id="modal-body" class="modal" role="dialog" aria-modal="true"></div>
+    <div class="modal" id="modal-body"></div>
   </div>
 
-  <!-- Toast Container -->
-  <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-  <!-- Core Scripts (Urutan dijaga) -->
-  <script src="./util.js"></script>
+  <script src="./utils.js"></script>
   <script src="./db.js"></script>
   <script src="./security.js"></script>
   <script src="./ai.js"></script>
   <script src="./pdf.js"></script>
   <script src="./app.js"></script>
+
+  <!-- PLUG-IN MANDIRI SIDIK JARI (WEBAUTHN) UNTUK PROFIL & LAYAR PIN -->
+  <script>
+  (function () {
+    'use strict';
+    const BIO_KEY = 'ian_bio_cred_id';
+
+    const bufToB64 = (buf) =>
+      btoa(String.fromCharCode(...new Uint8Array(buf)))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    const b64ToBuf = (b64) => {
+      const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    };
+
+    async function isBioSupported() {
+      if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) return false;
+      try {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      } catch {
+        return false;
+      }
+    }
+
+    async function refreshPinBioButton() {
+      const wrap = document.getElementById('pin-bio-wrap');
+      if (!wrap) return;
+      const supported = await isBioSupported();
+      const hasCred = !!localStorage.getItem(BIO_KEY);
+      wrap.classList.toggle('hidden', !(supported && hasCred));
+    }
+
+    function unlockToDashboard() {
+      const pinScreen = document.getElementById('pin-screen');
+      const appShell = document.getElementById('app');
+      const pinErr = document.getElementById('pin-error');
+      if (pinErr) pinErr.textContent = '';
+      if (pinScreen) pinScreen.classList.add('hidden');
+      if (appShell) appShell.classList.remove('hidden');
+
+      const dashBtn = document.querySelector('#sidebar-nav [data-page="dashboard"], #bottom-nav [data-page="dashboard"]');
+      if (dashBtn) dashBtn.click();
+    }
+
+    async function loginWithBio() {
+      const errEl = document.getElementById('pin-error');
+      if (errEl) errEl.textContent = '';
+      const credId = localStorage.getItem(BIO_KEY);
+      if (!credId) {
+        if (errEl) errEl.textContent = 'Sidik jari belum ditambahkan di Profil.';
+        return;
+      }
+      try {
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            allowCredentials: [{ id: b64ToBuf(credId), type: 'public-key', transports: ['internal'] }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+        if (assertion) unlockToDashboard();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err && err.name === 'NotAllowedError'
+            ? 'Scan sidik jari dibatalkan.'
+            : 'Gagal verifikasi sidik jari. Gunakan PIN.';
+        }
+      }
+    }
+
+    async function registerBio(statusEl) {
+      const supported = await isBioSupported();
+      if (!supported) {
+        if (statusEl) statusEl.textContent = 'Perangkat/browser ini tidak mendukung sidik jari (wajib HTTPS & sensor aktif).';
+        return;
+      }
+      try {
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            rp: { name: 'IAN Finance', id: location.hostname || 'localhost' },
+            user: {
+              id: crypto.getRandomValues(new Uint8Array(16)),
+              name: 'ian-finance-user',
+              displayName: 'Pengguna IAN Finance'
+            },
+            pubKeyCredParams: [
+              { alg: -7, type: 'public-key' },
+              { alg: -257, type: 'public-key' }
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required',
+              residentKey: 'preferred'
+            },
+            timeout: 60000
+          }
+        });
+        if (cred && cred.rawId) {
+          localStorage.setItem(BIO_KEY, bufToB64(cred.rawId));
+          await refreshPinBioButton();
+          renderBioProfileCard();
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = err && err.name === 'NotAllowedError'
+            ? 'Pendaftaran sidik jari dibatalkan.'
+            : 'Gagal menambahkan sidik jari: ' + (err?.message || 'tidak didukung.');
+        }
+      }
+    }
+
+    async function removeBio() {
+      localStorage.removeItem(BIO_KEY);
+      await refreshPinBioButton();
+      renderBioProfileCard();
+    }
+
+    async function renderBioProfileCard() {
+      const content = document.getElementById('page-content');
+      if (!content) return;
+      const hasPinSection = /Ganti PIN Keamanan/i.test(content.textContent || '');
+      if (!hasPinSection) return;
+
+      let card = document.getElementById('ian-bio-profile-card');
+      const supported = await isBioSupported();
+      const active = !!localStorage.getItem(BIO_KEY);
+
+      if (!card) {
+        card = document.createElement('section');
+        card.id = 'ian-bio-profile-card';
+        card.className = 'bio-profile-card';
+
+        const targetHeading = Array.from(content.querySelectorAll('h2, h3, h4, .card-title'))
+          .find(el => /Ganti PIN Keamanan/i.test(el.textContent || ''));
+        const pinCard = targetHeading ? targetHeading.closest('section, .card, div') : null;
+        if (pinCard && pinCard.parentElement) {
+          pinCard.parentElement.insertBefore(card, pinCard);
+        } else {
+          content.appendChild(card);
+        }
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <h3 style="margin:0;font-size:15.5px;font-weight:800;">👆 Keamanan Sidik Jari</h3>
+          <span class="bio-badge ${active ? 'on' : 'off'}">${active ? 'Aktif' : 'Belum Aktif'}</span>
+        </div>
+        <p id="ian-bio-status" style="margin:0 0 10px;font-size:12.5px;color:var(--text-muted,#666);">
+          ${!supported
+            ? 'Perangkat/browser ini belum mendukung login sidik jari (pastikan dibuka lewat HTTPS di HP/laptop dengan sensor sidik jari).'
+            : active
+              ? 'Sidik jari aktif. Tombol Masuk dengan Sidik Jari otomatis tampil di halaman Masukkan PIN.'
+              : 'Tambahkan sidik jari agar bisa langsung masuk ke Dashboard dari halaman PIN.'}
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${active
+            ? '<button type="button" id="btn-bio-remove" class="btn btn-sm" style="background:#F08080;color:#292929;border:2px solid #292929;font-weight:800;">Hapus Sidik Jari</button>'
+            : `<button type="button" id="btn-bio-add" class="btn btn-bio-pin" ${supported ? '' : 'disabled style="opacity:.6;cursor:not-allowed;"'}>👆 Tambah Sidik Jari</button>`}
+        </div>
+      `;
+
+      const statusEl = document.getElementById('ian-bio-status');
+      const addBtn = document.getElementById('btn-bio-add');
+      const remBtn = document.getElementById('btn-bio-remove');
+      if (addBtn) addBtn.onclick = () => registerBio(statusEl);
+      if (remBtn) remBtn.onclick = () => removeBio();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const loginBtn = document.getElementById('btn-bio-login');
+      if (loginBtn) loginBtn.addEventListener('click', loginWithBio);
+
+      const lockBtn = document.getElementById('btn-lock-now');
+      if (lockBtn) lockBtn.addEventListener('click', () => setTimeout(refreshPinBioButton, 80));
+
+      refreshPinBioButton();
+
+      const content = document.getElementById('page-content');
+      if (content) {
+        const obs = new MutationObserver(() => { renderBioProfileCard(); });
+        obs.observe(content, { childList: true });
+      }
+    });
+  })();
+  </script>
 </body>
 </html>
