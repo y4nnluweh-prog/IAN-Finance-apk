@@ -151,6 +151,28 @@
 
   function mountDemoBanner() {
     if (!IS_DEMO_MODE || document.getElementById('ian-demo-banner')) return;
+
+    // Pastikan hamburger menu / drawer tampil penuh & tidak terpotong banner demo
+    if (!document.getElementById('ian-demo-fix-style')) {
+      const fixStyle = document.createElement('style');
+      fixStyle.id = 'ian-demo-fix-style';
+      fixStyle.textContent = `
+        #ian-demo-banner {
+          z-index: 2500 !important;
+        }
+        .sidebar.drawer-open {
+          z-index: 3000 !important;
+          top: 0 !important;
+          height: 100vh !important;
+          padding-top: 14px !important;
+        }
+        #drawer-backdrop:not(.hidden) {
+          z-index: 2900 !important;
+        }
+      `;
+      document.head.appendChild(fixStyle);
+    }
+
     const bar = document.createElement('div');
     bar.id = 'ian-demo-banner';
     bar.style.cssText =
