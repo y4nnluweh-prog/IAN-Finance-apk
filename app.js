@@ -88,7 +88,7 @@
         animation: ianCardPop 260ms var(--ian-spring) both;
       }
       .ian-scanning-pulse {
-        animation: ianPulseSoft 1.1s ease-in-out infinite;
+        animation: ianPulseSoft 0.85s ease-in-out infinite;
       }
       @media (prefers-reduced-motion: reduce) {
         #page-content.ian-page-enter,
@@ -224,7 +224,7 @@
     profileBtn.innerHTML = `${avatarMarkup}<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Profil</span>`;
   }
 
-  function readImageAsCompressedDataUrl(file, maxSize = 900, quality = 0.88) {
+  function readImageAsCompressedDataUrl(file, maxSize = 760, quality = 0.85) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
@@ -262,6 +262,20 @@
       return { hour, minute, second };
     } catch (_) {
       return { hour: now.getHours(), minute: now.getMinutes(), second: now.getSeconds() };
+    }
+  }
+
+  function formatTimeWIB(isoStr) {
+    const d = isoStr ? new Date(isoStr) : new Date();
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(d) + ' WIB';
+    } catch (_) {
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} WIB`;
     }
   }
 
@@ -528,12 +542,61 @@
     }, 5 * 60 * 1000);
   }
 
-  /* ==================== SCAN STRUK AUTO-INPUT (OCR + AI) ==================== */
+  /* ==================== SCAN STRUK AUTO-INPUT (FAST OCR + SMART CATEGORY) ==================== */
   function stopCameraStream() {
     if (scanStream) {
       scanStream.getTracks().forEach((t) => t.stop());
       scanStream = null;
     }
+  }
+
+  function classifyReceiptSmart(rawText, merchantHint = '', aiCategoryHint = '') {
+    const hay = `${rawText || ''} ${merchantHint || ''} ${aiCategoryHint || ''}`.toLowerCase();
+
+    if (/(kuota|pulsa|axis|telkomsel|indosat|xl|smartfren|tri|3\b|wifi|indihome|biznet|paket\s*data|voucher|topup\s*pulsa)/i.test(hay)) {
+      return {
+        categoryName: 'Pulsa / Kuota / Wifi',
+        note: 'pembayaran kuota/pulsa'
+      };
+    }
+
+    if (/(sour\s*sally|gacoan|mie\s*gacoan|momoyo|mixue|kopi|cafe|resto|restoran|warung|rumah\s*makan|bakso|ayam|burger|pizza|fnb|kuliner|dessert|es\s*krim)/i.test(hay)) {
+      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Kuliner';
+      return {
+        categoryName: 'Makanan & Minuman',
+        note: `Belanja ${store}`
+      };
+    }
+
+    if (/(indomaret|alfamart|alfamidi|kelontong|minimarket|supermarket|hypermart|yogya|toserba|finna|sambal|snack|kebutuhan)/i.test(hay)) {
+      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Toko Kelontong';
+      return {
+        categoryName: 'Belanja Bulanan',
+        note: `Belanja ${store}`
+      };
+    }
+
+    if (/(spbu|pertamina|bensin|pertalite|pertamax|solar|gojek|grab|ojek|tol|parkir|bengkel|servis)/i.test(hay)) {
+      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Transportasi';
+      return {
+        categoryName: 'Transportasi',
+        note: `Pembayaran ${store}`
+      };
+    }
+
+    if (/(pln|listrik|token|pdam|air|bpjs|tagihan)/i.test(hay)) {
+      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Tagihan';
+      return {
+        categoryName: 'Tagihan & Utilitas',
+        note: `Pembayaran ${store}`
+      };
+    }
+
+    const fallbackStore = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Struk Belanja';
+    return {
+      categoryName: aiCategoryHint || 'Belanja',
+      note: `Scan: ${fallbackStore}`
+    };
   }
 
   function parseReceiptTextToTx(rawText) {
@@ -571,12 +634,19 @@
     }
 
     const brandLine =
-      lines.find((l) => /(mart|minimarket|alfa|indo|kuota|axis|telkomsel|struk|toko|store|cafe)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
+      lines.find((l) => /(sour\s*sally|gacoan|momoyo|indomaret|alfamart|alfamidi|kuota|axis|telkomsel|mart|toko|store)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
       lines.find((l) => !/^(y\/n|tanggal|id\s*transaksi|no\.\s*hp|\d{2}\/\d{2}\/\d{4})/i.test(l)) ||
       'Struk Belanja';
 
-    const merchant = sanitizeAIText(brandLine).slice(0, 48);
-    return { amount, date, note: `Scan: ${merchant}` };
+    const merchant = sanitizeAIText(brandLine).slice(0, 40);
+    const classified = classifyReceiptSmart(text, merchant);
+
+    return {
+      amount,
+      date,
+      note: classified.note,
+      categoryHint: classified.categoryName
+    };
   }
 
   function loadTesseractOCR() {
@@ -599,8 +669,10 @@
     try {
       const Tess = await loadTesseractOCR();
       if (!Tess || typeof Tess.recognize !== 'function') return null;
-      const result = await Tess.recognize(dataUrl, 'eng+ind');
-      const rawText = result?.data?.text || '';
+      const timer = new Promise((resolve) => setTimeout(() => resolve(null), 6500));
+      const job = Tess.recognize(dataUrl, 'eng').then((r) => r?.data?.text || '');
+      const rawText = await Promise.race([job, timer]);
+      if (!rawText) return null;
       const parsed = parseReceiptTextToTx(rawText);
       if (parsed && toIntRupiah(parsed.amount) >= 500) {
         return parsed;
@@ -620,13 +692,17 @@
     if (!base64) return null;
 
     const prompt =
-      'Baca struk belanja ini. Kembalikan HANYA JSON valid: ' +
-      '{"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Belanja"}';
+      'Baca struk belanja ini dengan akurat (anti-slop: jangan mengarang nominal). ' +
+      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Pulsa / Kuota / Wifi | Makanan & Minuman | Belanja Bulanan | Transportasi | Tagihan & Utilitas | Belanja"}';
+
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const killer = setTimeout(() => ctrl?.abort(), 3200);
 
     try {
       const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: ctrl?.signal,
         body: JSON.stringify({
           prompt,
           imageBase64: base64,
@@ -642,38 +718,61 @@
       const amount = toIntRupiah(parsed.total);
       if (amount < 500 || amount > 200000000) return null;
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || '')) ? parsed.date : getTodayISO();
-      const merchant = sanitizeAIText(parsed.merchant || 'Struk Belanja').slice(0, 48);
-      return { amount, date, note: `Scan: ${merchant}`, categoryHint: sanitizeAIText(parsed.category || '') };
+      const merchant = sanitizeAIText(parsed.merchant || 'Struk Belanja').slice(0, 40);
+      const classified = classifyReceiptSmart(raw, merchant, sanitizeAIText(parsed.category || ''));
+      return {
+        amount,
+        date,
+        note: classified.note,
+        categoryHint: classified.categoryName
+      };
     } catch (_) {
       return null;
+    } finally {
+      clearTimeout(killer);
     }
   }
 
+  async function ensureExpenseCategory(categoryName) {
+    const cleanName = sanitizeAIText(categoryName || 'Belanja').slice(0, 40);
+    const categories = await DB.dbGetAll('categories');
+    const expCats = categories.filter((c) => c.type === 'expense');
+
+    const exact = expCats.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
+    if (exact) return exact;
+
+    const partial = expCats.find((c) =>
+      c.name.toLowerCase().includes(cleanName.toLowerCase()) ||
+      cleanName.toLowerCase().includes(c.name.toLowerCase())
+    );
+    if (partial) return partial;
+
+    const created = {
+      id: uid('cat'),
+      name: cleanName,
+      type: 'expense',
+      createdAt: new Date().toISOString()
+    };
+    await DB.dbPut('categories', created);
+    return created;
+  }
+
   async function saveScannedTransaction({ amount, date, note, categoryHint = '' }) {
-    const [accounts, categories] = await Promise.all([
-      DB.dbGetAll('accounts'),
-      DB.dbGetAll('categories')
-    ]);
+    const accounts = await DB.dbGetAll('accounts');
     const defaultAcc = accounts[0];
     if (!defaultAcc) {
       showToast('Belum ada akun/dompet untuk mencatat transaksi.', 'error');
       return false;
     }
 
-    const expCats = categories.filter((c) => c.type === 'expense');
-    const matchedCat =
-      expCats.find((c) => categoryHint && c.name.toLowerCase().includes(categoryHint.toLowerCase())) ||
-      expCats.find((c) => /belanja|makanan|kebutuhan|lainnya/i.test(c.name)) ||
-      expCats[0] ||
-      null;
-
+    const cat = await ensureExpenseCategory(categoryHint || 'Belanja');
     const cleanNote = sanitizeAIText(note || 'Struk Belanja').slice(0, 64);
     const tx = {
       id: uid('tx'),
       type: 'expense',
       date: /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? date : getTodayISO(),
       amount: toIntRupiah(amount),
-      categoryId: matchedCat?.id || null,
+      categoryId: cat?.id || null,
       accountId: defaultAcc.id,
       toAccountId: null,
       note: cleanNote,
@@ -684,7 +783,7 @@
     await applyTxBalanceEffect(tx, false);
     await refreshNotifications(false);
     triggerSuccessFeedback(false);
-    showToast(`Auto-input: ${formatRp(tx.amount)} (${cleanNote})`, 'success');
+    showToast(`Auto-input: ${formatRp(tx.amount)} • ${cat.name}`, 'success');
     if (currentPage === 'dashboard' || currentPage === 'transactions') {
       navigate(currentPage);
     }
@@ -698,8 +797,9 @@
     wrap.innerHTML = `
       <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">${escHtml(reasonText)}</div>
       <form id="scan-quick-form" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <input type="text" name="note" value="Struk Belanja" placeholder="Catatan" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
-        <input type="number" name="amount" min="500" step="1" required placeholder="Total (Rp)" style="width:130px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="text" name="note" value="pembayaran kuota/pulsa" placeholder="Deskripsi" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="text" name="cat" value="Pulsa / Kuota / Wifi" placeholder="Kategori" style="width:150px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="number" name="amount" min="500" step="1" required placeholder="Total (Rp)" style="width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
         <button type="submit" class="btn btn-sm btn-primary">Simpan</button>
       </form>
     `;
@@ -712,9 +812,10 @@
         return;
       }
       const note = String(fd.get('note') || 'Struk Belanja').trim();
+      const categoryHint = String(fd.get('cat') || 'Belanja').trim();
       stopCameraStream();
       closeModal();
-      await saveScannedTransaction({ amount, date: getTodayISO(), note });
+      await saveScannedTransaction({ amount, date: getTodayISO(), note, categoryHint });
     });
   }
 
@@ -723,21 +824,22 @@
     scanBusy = true;
     const statusEl = document.getElementById('scan-status');
     const scanBtn = document.getElementById('btn-capture-scan');
-    if (statusEl) statusEl.textContent = 'Membaca struk otomatis...';
+    if (statusEl) statusEl.textContent = 'Scan kilat...';
     if (scanBtn) {
       scanBtn.disabled = true;
       scanBtn.classList.add('ian-scanning-pulse');
     }
 
     try {
-      let parsed = await tryOcrReceiptWithAI(dataUrl);
-      if (!parsed) {
-        parsed = await tryOcrReceiptLocal(dataUrl);
-      }
+      const [aiRes, localRes] = await Promise.all([
+        tryOcrReceiptWithAI(dataUrl),
+        tryOcrReceiptLocal(dataUrl)
+      ]);
+      const parsed = aiRes || localRes;
 
       if (!parsed || toIntRupiah(parsed.amount) < 500) {
-        if (statusEl) statusEl.textContent = 'Nominal belum terbaca pada foto ini.';
-        showInlineScanQuickForm('Masukkan nominal struk untuk mencatat:');
+        if (statusEl) statusEl.textContent = 'Nominal belum terbaca jelas.';
+        showInlineScanQuickForm('Lengkapi nominal agar langsung tercatat:');
         return;
       }
 
@@ -759,21 +861,24 @@
 
     stopCameraStream();
     openModal(`
-      <h3 style="margin:0 0 8px;">Scan Struk Belanja</h3>
-      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Membuka kamera...</div>
+      <h3 style="margin:0 0 6px;">Scan Struk Belanja</h3>
+      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Arahkan ke struk lalu tekan Scan.</div>
       <div style="position:relative; border:2px solid var(--border); border-radius:14px; overflow:hidden; background:#111; margin-bottom:10px;">
         <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:300px; object-fit:cover; display:block;"></video>
         <img id="scan-preview-img" class="hidden" alt="Preview Struk" style="width:100%; max-height:300px; object-fit:contain; display:block; background:#181818;" />
         <canvas id="scan-canvas" class="hidden"></canvas>
-      </div>
-      <div id="scan-fallback-wrap" class="hidden" style="margin-bottom:10px; padding:10px; border:1.5px solid var(--border); border-radius:12px; background:var(--surface);"></div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
-        <button type="button" class="btn btn-primary" id="btn-capture-scan">📷 Scan</button>
-        <label class="btn btn-sm" style="cursor:pointer;">
-          🖼️ Galeri
+        <label style="position:absolute; top:10px; right:10px; z-index:4; cursor:pointer; padding:6px 11px; border-radius:999px; border:2px solid var(--border); background:var(--surface); color:var(--text); font-size:11.5px; font-weight:800; box-shadow:0 2px 0 var(--border); display:inline-flex; align-items:center; gap:4px;">
+          ⬆️ Upload
           <input type="file" id="inp-scan-file" accept="image/*" hidden />
         </label>
-        <button type="button" class="btn btn-sm" id="btn-close-scan">Tutup</button>
+      </div>
+      <div id="scan-fallback-wrap" class="hidden" style="margin-bottom:10px; padding:10px; border:1.5px solid var(--border); border-radius:12px; background:var(--surface);"></div>
+      <div style="display:flex; gap:8px; align-items:center; justify-content:space-between;">
+        <span style="flex:1;"></span>
+        <button type="button" class="btn btn-primary" id="btn-capture-scan" style="min-width:120px;">📷 Scan</button>
+        <div style="flex:1; display:flex; justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" id="btn-close-scan">Tutup</button>
+        </div>
       </div>
     `);
 
@@ -791,7 +896,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const compressed = await readImageAsCompressedDataUrl(file, 1100, 0.9);
+        const compressed = await readImageAsCompressedDataUrl(file, 760, 0.85);
         lastPickedDataUrl = compressed;
         if (video) video.classList.add('hidden');
         if (previewImg) {
@@ -814,11 +919,12 @@
         return;
       }
       const canvas = document.getElementById('scan-canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const scale = Math.min(1, 760 / Math.max(video.videoWidth, video.videoHeight));
+      canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+      canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       const ctx = canvas.getContext('2d');
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       lastPickedDataUrl = dataUrl;
       await processReceiptImageDataUrl(dataUrl);
     });
@@ -833,12 +939,11 @@
           video.srcObject = scanStream;
           await video.play().catch(() => {});
         }
-        if (statusEl) statusEl.textContent = 'Arahkan ke struk lalu tekan Scan.';
       } catch (_) {
-        if (statusEl) statusEl.textContent = 'Kamera tidak aktif. Tekan Galeri untuk memilih foto struk.';
+        if (statusEl) statusEl.textContent = 'Kamera tidak aktif. Tekan Upload di kanan atas.';
       }
     } else if (statusEl) {
-      statusEl.textContent = 'Tekan Galeri untuk memilih foto struk.';
+      statusEl.textContent = 'Tekan Upload di kanan atas untuk memilih struk.';
     }
   }
 
@@ -907,7 +1012,7 @@
       action,
       sentAt: new Date().toISOString()
     };
-    const next = [entry, ...list].slice(0, 25);
+    const next = [entry, ...list].slice(0, 30);
     await DB.dbPut('meta', { key: 'notif_sent_log_v1', value: next });
     return entry;
   }
@@ -1203,10 +1308,17 @@
         <span class="badge ${plat.mode === 'web' || plat.mode === 'native' ? 'badge-income' : 'badge-warn'}">${escHtml(plat.label)}</span>
       </div>
       <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-        <span>Pengiriman random otomatis aktif di latar belakang.</span>
+        <span>Jangan khawatir ketinggalan pengingat, sistem akan memberitahumu secara otomatis.</span>
         <button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>
       </div>
-      <div style="max-height:320px; overflow:auto; display:flex; flex-direction:column; gap:8px;">
+      <div id="notif-detail-box" class="hidden" style="margin-bottom:10px; padding:10px 12px; border:2px solid var(--border); border-radius:12px; background:var(--lavender); color:var(--pastel-ink);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <strong id="notif-detail-title" style="font-size:13px;"></strong>
+          <span id="notif-detail-time" style="font-size:11px; font-weight:800;"></span>
+        </div>
+        <div id="notif-detail-body" style="font-size:12.5px; margin-top:4px; line-height:1.45;"></div>
+      </div>
+      <div style="max-height:240px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
         ${cachedNotifications.length ? cachedNotifications.map((n) => `
           <div style="padding:10px; border:1.5px solid var(--border); border-radius:12px; background:${n.read ? 'var(--input-bg)' : 'var(--surface)'};">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
@@ -1221,16 +1333,36 @@
           </div>
         `).join('') : `<div class="empty-state">Semua aman! Tidak ada peringatan keuangan saat ini.</div>`}
         ${sentLogs.length ? `
-          <div style="font-size:11.5px; font-weight:800; color:var(--text-muted); margin-top:4px;">Riwayat Terkirim Terakhir</div>
-          ${sentLogs.slice(0, 4).map((s) => `
-            <div style="padding:8px 10px; border:1px dashed var(--border); border-radius:10px; font-size:12px; display:flex; justify-content:space-between; gap:8px;">
-              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(s.body)}</span>
-              <span style="color:var(--text-muted); white-space:nowrap;">${escHtml(formatRelativeTimeID(s.sentAt))}</span>
-            </div>
-          `).join('')}
+          <div style="font-size:11.5px; font-weight:800; color:var(--text-muted); margin-top:4px;">Riwayat Notifikasi Terakhir</div>
+          <div style="max-height:145px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:2px;">
+            ${sentLogs.map((s, idx) => `
+              <button type="button" class="notif-log-item" data-log-idx="${idx}" style="width:100%; text-align:left; padding:8px 10px; border:1.5px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit; font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer;">
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(s.body)}</span>
+                <span style="color:var(--text-muted); white-space:nowrap; font-weight:700;">${escHtml(formatTimeWIB(s.sentAt))}</span>
+              </button>
+            `).join('')}
+          </div>
         ` : ''}
       </div>
     `);
+
+    document.querySelectorAll('.notif-log-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.logIdx);
+        const item = sentLogs[idx];
+        if (!item) return;
+        const box = document.getElementById('notif-detail-box');
+        const tEl = document.getElementById('notif-detail-title');
+        const timeEl = document.getElementById('notif-detail-time');
+        const bEl = document.getElementById('notif-detail-body');
+        if (box && tEl && timeEl && bEl) {
+          tEl.textContent = item.title || 'Notifikasi';
+          timeEl.textContent = formatTimeWIB(item.sentAt);
+          bEl.textContent = item.body || '-';
+          box.classList.remove('hidden');
+        }
+      });
+    });
 
     document.getElementById('btn-enable-hp-notif')?.addEventListener('click', async () => {
       await requestDeviceNotifPermission();
