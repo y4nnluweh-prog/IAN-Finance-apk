@@ -18,7 +18,7 @@
 >
 > Nikmati pengalaman menggunakan IAN Finance melalui tampilan demo yang praktis dan mudah dijelajahi.
 
-*(Catatan: GitHub membatasi tag `<iframe>` dan JavaScript di dalam `README.md`, sehingga tampilan demo dibuka langsung melalui tautan di atas.)*
+*(Catatan: Tampilan berikut merupakan representasi antarmuka IAN Finance yang memperlihatkan desain dashboard serta beberapa komponen utama aplikasi.)*
 
 ---
 
