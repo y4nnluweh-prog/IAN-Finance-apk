@@ -1,6 +1,7 @@
 const PBKDF2_ITERATIONS = 100000;
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 30 * 1000; // 30 detik cooldown setelah 5x salah
+const IS_DEMO_MODE = new URLSearchParams(window.location.search).get('demo') === '1';
 
 function bytesToHex(bytes) {
   return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -37,12 +38,16 @@ async function derivePinHash(pin, saltHex) {
 }
 
 async function isPinInitialized() {
+  if (IS_DEMO_MODE) return true;
   const hashRec = await window.IAN_DB.dbGet('meta', 'pin_hash');
   const saltRec = await window.IAN_DB.dbGet('meta', 'pin_salt');
   return Boolean(hashRec?.value && saltRec?.value);
 }
 
 async function setPin(newPin) {
+  if (IS_DEMO_MODE) {
+    throw new Error('Tidak dapat mengubah PIN dalam Mode Demo (Read-only).');
+  }
   if (!/^\d{6}$/.test(String(newPin))) {
     throw new Error('PIN harus terdiri dari tepat 6 digit angka.');
   }
@@ -58,6 +63,9 @@ async function setPin(newPin) {
 }
 
 async function verifyPin(inputPin) {
+  if (IS_DEMO_MODE) {
+    return { ok: true, demo: true };
+  }
   const lockRec = await window.IAN_DB.dbGet('meta', 'pin_lock_until');
   const now = Date.now();
   if (lockRec?.value && now < lockRec.value) {
@@ -91,6 +99,7 @@ async function verifyPin(inputPin) {
 }
 
 window.IAN_SEC = {
+  isDemoMode: IS_DEMO_MODE,
   isPinInitialized,
   setPin,
   verifyPin
