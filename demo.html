@@ -3,6 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>
+    (function () {
+      const isStandalone =
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+      const isWebView =
+        /\bwv\b|; wv\)/i.test(navigator.userAgent || '') ||
+        Boolean(window.AndroidInterface || window.IANNative || window.WebViewBridge || window.Capacitor || window.cordova);
+
+      if (isStandalone || isWebView) {
+        window.location.replace('./index.html');
+      }
+    })();
+  </script>
   <title>IAN Finance — Interactive Live Demo</title>
   <style>
     :root {
@@ -948,23 +962,4 @@
           if (iconEl) iconEl.innerHTML = renderBatterySvg(100, false);
         });
       } else {
-        if (pctEl) pctEl.textContent = "";
-        if (iconEl) iconEl.innerHTML = renderBatterySvg(100, false);
-      }
-    }
-
-    updateStatusClock();
-    setInterval(updateStatusClock, 15000);
-
-    updateNetworkStatus();
-    window.addEventListener("online", updateNetworkStatus);
-    window.addEventListener("offline", updateNetworkStatus);
-    const navConn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    if (navConn && typeof navConn.addEventListener === "function") {
-      navConn.addEventListener("change", updateNetworkStatus);
-    }
-
-    initBatteryStatus();
-  </script>
-</body>
-</html>
+        if (pctEl) pct
