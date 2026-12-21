@@ -127,7 +127,7 @@ Beberapa pengembangan yang direncanakan:
   <a href="https://github.com/y4nnluweh-prog">
     <strong>@y4nnluweh-prog</strong>
   </a>
-</p><p align="center">
+  <br><br>
   <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">
     GitHub Repository
   </a>
