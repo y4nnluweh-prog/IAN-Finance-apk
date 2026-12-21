@@ -5,43 +5,9 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
-  /* ==================== DETEKSI BROWSER VS APLIKASI (PWA/APK/WEBVIEW) ==================== */
-  function detectNativeApkBridge() {
-    if (typeof window.AndroidInterface?.showNotification === 'function') return 'AndroidInterface';
-    if (typeof window.IANNative?.notify === 'function') return 'IANNative';
-    if (typeof window.WebViewBridge?.postMessage === 'function') return 'WebViewBridge';
-    if (window.Capacitor?.Plugins?.LocalNotifications?.schedule) return 'Capacitor';
-    if (window.cordova?.plugins?.notification?.local?.schedule) return 'Cordova';
-    return null;
-  }
-
-  function isRunningAsApp() {
-    const standaloneMedia =
-      window.matchMedia?.('(display-mode: standalone)')?.matches ||
-      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
-      window.matchMedia?.('(display-mode: minimal-ui)')?.matches;
-    const iosStandalone = window.navigator.standalone === true;
-    const isNativeBridge = Boolean(detectNativeApkBridge());
-    const ua = navigator.userAgent || '';
-    const isAndroidWebView = /;\s*wv\)/i.test(ua) || (/Android/i.test(ua) && /Version\/[\d.]+/i.test(ua));
-    const isFileProtocol = window.location.protocol === 'file:';
-    return Boolean(standaloneMedia || iosStandalone || isNativeBridge || isAndroidWebView || isFileProtocol);
-  }
-
-  /* ==================== KUNCI APLIKASI DARI DEMO LIVE ==================== */
-  const RUNNING_IN_APP = isRunningAsApp();
-  const urlParams = new URLSearchParams(window.location.search);
-  const rawDemoParam = urlParams.get('demo') === '1';
-
-  // Jika dibuka sebagai aplikasi standalone/APK/WebView, JANGAN izinkan Demo Live terbuka di dalam aplikasi
-  if (RUNNING_IN_APP && rawDemoParam) {
-    urlParams.delete('demo');
-    const cleanQuery = urlParams.toString();
-    const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash;
-    try { window.history.replaceState(null, '', cleanUrl); } catch (_) {}
-  }
-
-  const IS_DEMO_MODE = !RUNNING_IN_APP && (Boolean(SEC?.isDemoMode) || rawDemoParam);
+  const IS_DEMO_MODE =
+    Boolean(SEC?.isDemoMode) ||
+    new URLSearchParams(window.location.search).get('demo') === '1';
 
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
@@ -58,8 +24,6 @@
   let inAppBannerTimer = null;
   let tesseractPromise = null;
   let dockResizeBound = false;
-  let deferredInstallPrompt = null;
-  let profileCleanupObserver = null;
 
   let scanStream = null;
   let scanBusy = false;
@@ -75,77 +39,9 @@
     avatarDataUrl: ''
   };
 
-  /* ==================== DEDUPLICATOR KARTU PROFIL (AGRESIF) ==================== */
-  function findCardNodesByPattern(root, testFn) {
-    const candidates = [...root.querySelectorAll('.card, .bio-profile-card, .app-download-card, section, article, div')];
-    const matched = candidates.filter((el) => {
-      if (el === root || el.classList.contains('two-col') || el.classList.contains('stats-grid')) return false;
-      const txt = (el.textContent || '').trim();
-      if (!txt || txt.length > 600) return false;
-      return testFn(txt);
-    });
-    // Ambil hanya node terdalam (bukan wrapper induknya)
-    return matched.filter((el) => !matched.some((other) => other !== el && el.contains(other)));
-  }
-
-  function cleanupDuplicateProfileCards() {
-    const root = document.getElementById('page-content');
-    if (!root || currentPage !== 'settings') return;
-
-    // 1. Kartu "Keamanan Sidik Jari": sisakan 1 saja (yang pertama / paling atas), hapus duplikatnya
-    const fpCards = findCardNodesByPattern(
-      root,
-      (txt) => /keamanan\s*sidik\s*jari/i.test(txt) && /tambah\s*sidik\s*jari/i.test(txt)
-    );
-    if (fpCards.length > 1) {
-      fpCards.slice(1).forEach((el) => el.remove());
-    }
-
-    // 2. Hapus kartu "Login Sidik Jari (Biometrik)" yang ganda/tidak terpakai
-    const bioOldCards = findCardNodesByPattern(root, (txt) => /login\s*sidik\s*jari\s*\(biometrik\)/i.test(txt));
-    bioOldCards.forEach((el) => el.remove());
-
-    // 3. Kartu "Download Aplikasi": sembunyikan TOTAL jika dibuka sebagai aplikasi (Standalone/APK/WebView)
-    const dlCards = findCardNodesByPattern(
-      root,
-      (txt) =>
-        /download\s*aplikasi/i.test(txt) &&
-        (/install\s*aplikasi/i.test(txt) || /unduh\s*apk/i.test(txt) || /download\s*apk/i.test(txt))
-    );
-    if (isRunningAsApp()) {
-      dlCards.forEach((el) => el.remove());
-    } else if (dlCards.length > 1) {
-      dlCards.slice(1).forEach((el) => el.remove());
-    }
-  }
-
-  function startProfileCleanupObserver() {
-    const root = document.getElementById('page-content');
-    if (!root) return;
-    if (profileCleanupObserver) profileCleanupObserver.disconnect();
-    profileCleanupObserver = new MutationObserver(() => {
-      if (currentPage === 'settings') {
-        cleanupDuplicateProfileCards();
-      }
-    });
-    profileCleanupObserver.observe(root, { childList: true, subtree: true });
-  }
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    const btnInstall = document.getElementById('btn-install-pwa');
-    if (btnInstall) btnInstall.disabled = false;
-  });
-
-  window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
-    showToast('IAN Finance berhasil di-install!', 'success');
-    if (currentPage === 'settings') cleanupDuplicateProfileCards();
-  });
-
   /* ==================== ISOLATED PUBLIC DEMO DATA (READ-ONLY) ==================== */
   function createDemoStore() {
+    const today = getTodayISO();
     const month = getCurrentMonthISO();
     const prevDate = (daysAgo) => {
       const d = new Date();
@@ -256,6 +152,7 @@
   function mountDemoBanner() {
     if (!IS_DEMO_MODE || document.getElementById('ian-demo-banner')) return;
 
+    // Pastikan hamburger menu / drawer tampil penuh & tidak terpotong banner demo
     if (!document.getElementById('ian-demo-fix-style')) {
       const fixStyle = document.createElement('style');
       fixStyle.id = 'ian-demo-fix-style';
@@ -648,7 +545,6 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
-    startProfileCleanupObserver();
     bindGlobalEvents();
 
     if (IS_DEMO_MODE) {
@@ -1490,6 +1386,15 @@
     return pool[idx];
   }
 
+  function detectNativeApkBridge() {
+    if (typeof window.AndroidInterface?.showNotification === 'function') return 'AndroidInterface';
+    if (typeof window.IANNative?.notify === 'function') return 'IANNative';
+    if (typeof window.WebViewBridge?.postMessage === 'function') return 'WebViewBridge';
+    if (window.Capacitor?.Plugins?.LocalNotifications?.schedule) return 'Capacitor';
+    if (window.cordova?.plugins?.notification?.local?.schedule) return 'Cordova';
+    return null;
+  }
+
   function getNotifPlatformStatus() {
     const bridge = detectNativeApkBridge();
     if (bridge) return { mode: 'native', label: `APK: ${bridge}` };
@@ -2119,44 +2024,41 @@
     syncScanDockVisibility();
   }
 
-  /* ==================== AI ANTI-SLOP & MOTION HELPERS ==================== */
+  /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
-    const slopLeadPhrases = [
-      /^(tentu saja|tentu|baik|oke|halo|hai|sebagai asisten ai|sebagai model bahasa|dengan senang hati|berikut adalah|berikut ini|ini dia)[,!:\s-]*/i
+    const slopPhrases = [
+      /^(tentu saja|tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
     ];
-    const slopTailPhrases = [
-      /\n*(semoga membantu|jika ada pertanyaan lain.*|silakan tanyakan.*|ada lagi yang bisa saya bantu.*)[.!?\s]*$/i
-    ];
-
     let cleaned = String(raw || '')
       .replace(/\*\*/g, '')
-      .replace(/^\s*#{1,6}\s*/gm, '')
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
       .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, '').trim())
-      .replace(/_{2,}/g, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-    for (let i = 0; i < 2; i++) {
-      slopLeadPhrases.forEach((rx) => { cleaned = cleaned.replace(rx, '').trim(); });
-    }
-    slopTailPhrases.forEach((rx) => { cleaned = cleaned.replace(rx, '').trim(); });
+    slopPhrases.forEach((rx) => {
+      cleaned = cleaned.replace(rx, '');
+    });
+    cleaned = cleaned.trim();
 
     if (!cleaned) {
-      return 'Maaf, respons AI kosong. Ajukan pertanyaan yang lebih spesifik terkait transaksi atau anggaran.';
+      return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
     }
 
     const lines = cleaned.split('\n');
-    const seen = new Set();
     const deduped = [];
+    let repeatCount = 0;
     for (const line of lines) {
-      const norm = line.trim().toLowerCase();
-      if (norm.length > 18 && seen.has(norm)) continue;
-      if (norm.length > 18) seen.add(norm);
+      const norm = line.trim();
+      if (deduped.length && deduped[deduped.length - 1].trim() === norm && norm.length > 0) {
+        repeatCount += 1;
+        if (repeatCount >= 1) continue;
+      } else {
+        repeatCount = 0;
+      }
       deduped.push(line);
     }
-
     return deduped.join('\n').trim();
   }
 
@@ -3513,7 +3415,6 @@
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
     const initials = getProfileInitials(profile.name);
     const roleEmailLine = [profile.role, profile.email].filter(Boolean).join(' • ');
-    const runningInApp = isRunningAsApp();
 
     document.getElementById('page-content').innerHTML = `
       <div class="card card-lavender" style="margin-bottom:14px;">
@@ -3583,35 +3484,7 @@
           </div>
         </div>
       </div>
-
-      ${!runningInApp ? `
-      <div class="app-download-card">
-        <div class="app-download-head">
-          <h3 class="app-download-title">📲 Download Aplikasi</h3>
-          <span class="bio-badge off">WEB / APK</span>
-        </div>
-        <p class="app-download-desc">
-          Install IAN Finance langsung ke layar utama sebagai aplikasi agar lebih cepat diakses, atau unduh file APK Android.
-        </p>
-        <div class="app-download-actions">
-          <button type="button" class="btn-install-app" id="btn-install-pwa" ${!deferredInstallPrompt ? 'disabled' : ''}>
-            ⬇️ Install Aplikasi
-          </button>
-          <a href="./IAN-Finance.apk" download class="btn-download-apk" id="btn-download-apk">
-            🤖 Unduh APK
-          </a>
-        </div>
-        <p class="app-download-note">
-          Jika tombol Install Aplikasi tidak aktif, gunakan menu browser (⋮) lalu pilih <b>Tambahkan ke layar utama / Install App</b>.
-        </p>
-      </div>
-      ` : ''}
     `;
-
-    // Bersihkan kartu duplikat & kartu download jika dibuka sebagai aplikasi
-    cleanupDuplicateProfileCards();
-    setTimeout(cleanupDuplicateProfileCards, 150);
-    setTimeout(cleanupDuplicateProfileCards, 500);
 
     let pendingAvatar = profile.avatarDataUrl || '';
 
@@ -3705,20 +3578,6 @@
       } catch (err) {
         showToast(`Gagal restore: ${err.message}`, 'error');
       }
-    });
-
-    document.getElementById('btn-install-pwa')?.addEventListener('click', async () => {
-      if (!deferredInstallPrompt) {
-        showToast('Gunakan menu browser (⋮) → Install App / Tambahkan ke layar utama.', 'warn');
-        return;
-      }
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
-      if (choice?.outcome === 'accepted') {
-        showToast('Memasang IAN Finance...', 'success');
-      }
-      deferredInstallPrompt = null;
-      renderSettings();
     });
   }
 
