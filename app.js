@@ -5,10 +5,12 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
-  /* ==================== KONFIGURASI APK & BLOKIR LIVE DEMO ==================== */
-  // Ganti dengan URL direct download .apk Anda (misal GitHub Releases atau ./ian-finance.apk)
+  /* ==================== KONFIGURASI INSTALL STANDALONE (PWA / APK) & BLOKIR LIVE DEMO ==================== */
+  // Opsional: jika suatu saat Anda meng-upload file .apk asli ke GitHub Releases / hosting, isi URL-nya di sini
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
+
+  let deferredInstallPrompt = null;
 
   function isRunningInsideApkOrStandalone() {
     const ua = navigator.userAgent || '';
@@ -27,35 +29,93 @@
     return isAndroidWebView || hasNativeBridge || isStandaloneDisplay;
   }
 
+  function isDemoLocation() {
+    const path = window.location.pathname || '';
+    const search = window.location.search || '';
+    const hash = window.location.hash || '';
+    return (
+      /demo\.html/i.test(path) ||
+      new URLSearchParams(search).get('demo') === '1' ||
+      /mode=demo/i.test(search) ||
+      /demo/i.test(hash)
+    );
+  }
+
   function enforceNoLiveDemoInApp() {
     const isApk = isRunningInsideApkOrStandalone();
-    const isDemoPage =
-      /demo\.html/i.test(window.location.pathname) ||
-      new URLSearchParams(window.location.search).get('demo') === '1' ||
-      /mode=demo/i.test(window.location.search);
+    if (!isApk) return false;
 
-    if (isApk && isDemoPage) {
+    // Bersihkan/blokir akses URL demo langsung saat berada di dalam aplikasi standalone/APK
+    if (isDemoLocation()) {
       window.location.replace('./index.html');
       return true;
     }
 
-    if (isApk) {
-      document.addEventListener('click', (e) => {
-        const link = e.target.closest('a[href*="demo.html"], a[href*="demo=1"], [data-href*="demo.html"]');
-        if (link) {
-          e.preventDefault();
-          e.stopPropagation();
-          showToast('Mode Live Demo dinonaktifkan di dalam aplikasi.', 'warn');
+    // Cegah perubahan hash/navigation ke mode demo
+    window.addEventListener('hashchange', () => {
+      if (isDemoLocation()) {
+        window.location.replace('./index.html');
+      }
+    });
+
+    // Blokir klik tautan apa pun yang mengarah ke demo live
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href*="demo.html"], a[href*="demo=1"], a[href*="mode=demo"], [data-href*="demo.html"], [data-href*="demo=1"]');
+      if (link) {
+        e.preventDefault();
+        e.stopPropagation();
+        showToast('Mode Live Demo dinonaktifkan di dalam aplikasi.', 'warn');
+      }
+    }, true);
+
+    // Pastikan tombol/buka tab baru (window.open) tidak bisa membuka demo live dari dalam app
+    const origOpen = window.open;
+    if (typeof origOpen === 'function') {
+      window.open = function (url, ...args) {
+        const s = String(url || '');
+        if (/demo\.html|demo=1|mode=demo/i.test(s)) {
+          showToast('Mode Live Demo diblokir di dalam aplikasi.', 'warn');
+          return null;
         }
-      }, true);
+        return origOpen.call(this, url, ...args);
+      };
     }
+
+    // Hapus elemen/link demo jika ada di DOM
+    document.querySelectorAll('a[href*="demo.html"], a[href*="demo=1"], [data-demo-only]').forEach((el) => {
+      el.remove();
+    });
+
     return false;
   }
 
-  // Jika sedang berjalan di dalam APK/Standalone, IS_DEMO_MODE dipaksa FALSE
+  // Tangkap event install native Chrome/Edge/Android untuk instalasi standalone otomatis
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const statusEl = document.getElementById('apk-download-status');
+    const btn = document.getElementById('btn-download-apk');
+    if (btn) btn.textContent = '📲 Pasang Aplikasi Sekarang';
+    if (statusEl) {
+      statusEl.style.color = 'var(--pastel-ink)';
+      statusEl.textContent = 'Siap dipasang sebagai aplikasi standalone langsung dari perangkat ini.';
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    showToast('IAN Finance berhasil dipasang sebagai aplikasi standalone!', 'success');
+    const statusEl = document.getElementById('apk-download-status');
+    if (statusEl) {
+      statusEl.style.color = 'var(--income)';
+      statusEl.textContent = '✅ Aplikasi sudah terpasang di layar utama.';
+    }
+  });
+
+  // Jika sedang berjalan di dalam APK/Standalone, IS_DEMO_MODE dipaksa FALSE secara mutlak
   const IS_DEMO_MODE =
     !isRunningInsideApkOrStandalone() &&
-    (Boolean(SEC?.isDemoMode) || new URLSearchParams(window.location.search).get('demo') === '1');
+    (Boolean(SEC?.isDemoMode) || isDemoLocation());
 
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
@@ -89,7 +149,6 @@
 
   /* ==================== ISOLATED PUBLIC DEMO DATA (READ-ONLY) ==================== */
   function createDemoStore() {
-    const today = getTodayISO();
     const month = getCurrentMonthISO();
     const prevDate = (daysAgo) => {
       const d = new Date();
@@ -2074,39 +2133,51 @@
 
   /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
-    const slopPhrases = [
-      /^(tentu saja|tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
-    ];
     let cleaned = String(raw || '')
+      .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, '').trim())
       .replace(/\*\*/g, '')
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
-      .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, '').trim())
+      .replace(/#{1,6}\s*/g, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-    slopPhrases.forEach((rx) => {
-      cleaned = cleaned.replace(rx, '');
-    });
-    cleaned = cleaned.trim();
-
-    if (!cleaned) {
-      return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
+    // Hapus basa-basi pembuka (slop) yang sering muncul dari LLM
+    const slopOpeners = [
+      /^(tentu saja|tentu|baiklah|baik|halo|hai|dengan senang hati|sebagai asisten ai|sebagai model bahasa|berdasarkan pertanyaan anda|pertanyaan yang bagus)[,!:.!\s-]*/i,
+      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah)[:\s-]*/i
+    ];
+    for (const rx of slopOpeners) {
+      cleaned = cleaned.replace(rx, '').trim();
     }
 
+    // Hapus penutup klise yang tidak menambah informasi
+    const slopClosers = [
+      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan)[\s\S]*$/i
+    ];
+    for (const rx of slopClosers) {
+      cleaned = cleaned.replace(rx, '').trim();
+    }
+
+    if (!cleaned || cleaned.length < 2) {
+      return 'Data belum cukup untuk dijawab. Coba ajukan pertanyaan yang lebih spesifik.';
+    }
+
+    // Hapus baris duplikat (anti-loop / anti-halusinasi berulang)
     const lines = cleaned.split('\n');
+    const seen = new Set();
     const deduped = [];
-    let repeatCount = 0;
     for (const line of lines) {
-      const norm = line.trim();
-      if (deduped.length && deduped[deduped.length - 1].trim() === norm && norm.length > 0) {
-        repeatCount += 1;
-        if (repeatCount >= 1) continue;
-      } else {
-        repeatCount = 0;
+      const norm = line.trim().toLowerCase();
+      if (!norm) {
+        if (deduped.length && deduped[deduped.length - 1] !== '') deduped.push('');
+        continue;
       }
-      deduped.push(line);
+      if (norm.length > 18 && seen.has(norm)) continue;
+      seen.add(norm);
+      deduped.push(line.trim());
     }
+
     return deduped.join('\n').trim();
   }
 
@@ -3536,14 +3607,14 @@
         ${!isApk ? `
         <div class="card card-mint">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <h3 style="margin:0;">Unduh Aplikasi Android (APK)</h3>
-            <span class="badge badge-income">APK Asli</span>
+            <h3 style="margin:0;">Pasang Aplikasi Standalone</h3>
+            <span class="badge badge-income">Otomatis</span>
           </div>
           <div style="font-size:12.5px; color:var(--pastel-ink); opacity:0.9; line-height:1.45; margin-bottom:10px;">
-            Pasang IAN Finance langsung sebagai aplikasi Android (.apk) tanpa membuka browser dan tanpa mode Live Demo.
+            Pasang IAN Finance langsung dari web ini menjadi aplikasi standalone di layar utama HP/laptop (tanpa address bar browser &amp; tanpa Live Demo).
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-download-apk">⬇️ Unduh APK IAN Finance</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-download-apk">📲 Pasang Aplikasi Sekarang</button>
           </div>
           <div id="apk-download-status" style="font-size:11.5px; color:var(--pastel-ink); margin-top:6px; font-weight:700;"></div>
         </div>
@@ -3649,38 +3720,62 @@
       const statusEl = document.getElementById('apk-download-status');
       const btn = document.getElementById('btn-download-apk');
       if (btn) btn.disabled = true;
-      if (statusEl) statusEl.textContent = 'Memeriksa file APK...';
 
       try {
-        const res = await fetch(APK_DOWNLOAD_URL, { method: 'HEAD' });
-        const contentType = (res.headers.get('content-type') || '').toLowerCase();
-        if (!res.ok || contentType.includes('text/html')) {
-          if (statusEl) {
-            statusEl.textContent = 'File APK belum tersedia di server. Upload ian-finance.apk ke repo/GitHub Releases terlebih dahulu.';
+        // 1) Prioritas utama: Install otomatis sebagai aplikasi standalone (PWA / WebAPK)
+        if (deferredInstallPrompt) {
+          deferredInstallPrompt.prompt();
+          const { outcome } = await deferredInstallPrompt.userChoice;
+          if (outcome === 'accepted') {
+            if (statusEl) {
+              statusEl.style.color = 'var(--income)';
+              statusEl.textContent = 'Pemasangan diterima! Cek layar utama perangkat Anda.';
+            }
+            showToast('Memasang IAN Finance...', 'success');
+          } else {
+            if (statusEl) {
+              statusEl.style.color = 'var(--pastel-ink)';
+              statusEl.textContent = 'Pemasangan dibatalkan. Anda bisa mencoba lagi kapan saja.';
+            }
           }
-          showToast('File ian-finance.apk belum ditemukan.', 'warn');
+          deferredInstallPrompt = null;
           return;
         }
 
-        const a = document.createElement('a');
-        a.href = APK_DOWNLOAD_URL;
-        a.download = APK_FILE_NAME;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        // 2) Fallback: Jika file .apk asli tersedia di server, langsung unduh
+        try {
+          const res = await fetch(APK_DOWNLOAD_URL, {
+            method: 'GET',
+            headers: { Range: 'bytes=0-1' },
+            cache: 'no-store'
+          });
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (res.ok && !ct.includes('text/html') && !ct.includes('application/json')) {
+            const a = document.createElement('a');
+            a.href = APK_DOWNLOAD_URL;
+            a.download = APK_FILE_NAME;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (statusEl) {
+              statusEl.style.color = 'var(--income)';
+              statusEl.textContent = 'Mengunduh file APK...';
+            }
+            showToast('Mengunduh IAN Finance APK...', 'success');
+            return;
+          }
+        } catch (_) {}
 
-        if (statusEl) statusEl.textContent = 'Unduhan APK dimulai...';
-        showToast('Mengunduh IAN Finance APK...', 'success');
-      } catch (_) {
-        const a = document.createElement('a');
-        a.href = APK_DOWNLOAD_URL;
-        a.download = APK_FILE_NAME;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        if (statusEl) statusEl.textContent = 'Membuka tautan unduhan APK...';
+        // 3) Fallback panduan manual 1 langkah (untuk Safari iOS / Firefox / browser yang tidak memicu beforeinstallprompt)
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if (statusEl) {
+          statusEl.style.color = 'var(--pastel-ink)';
+          statusEl.textContent = isIOS
+            ? 'Di iPhone/iPad: tekan tombol Bagikan (Share) → pilih "Tambah ke Layar Utama".'
+            : 'Di Chrome/Edge: tekan menu titik tiga (⋮) di kanan atas → pilih "Tambahkan ke layar utama" / "Instal aplikasi".';
+        }
+        showToast('Ikuti panduan singkat di bawah tombol untuk memasang.', 'info');
       } finally {
         if (btn) btn.disabled = false;
       }
