@@ -19,7 +19,7 @@
       --frame-w: 360px;
       --frame-h: 740px;
       --app-w: 400px;
-      --scale: 0.84; /* 336px / 400px */
+      --scale: 0.82; /* (360 - 24 - 8) / 400 */
     }
 
     * {
@@ -111,9 +111,10 @@
       flex-direction: column;
       width: 100%;
       height: 100%;
-      border-radius: 38px;
+      border-radius: 36px;
       overflow: hidden;
       background: var(--surface);
+      isolation: isolate;
     }
 
     /* Status bar khusus di ATAS iframe (tidak menumpuk header aplikasi) */
@@ -126,6 +127,7 @@
       justify-content: center;
       position: relative;
       border-bottom: 1.5px solid rgba(30, 27, 46, 0.08);
+      z-index: 2;
     }
 
     .dynamic-island {
@@ -148,22 +150,27 @@
       box-shadow: inset 0 0 2px #60a5fa;
     }
 
-    /* Wrapper scaling iframe agar header & menu bawah tampil utuh */
+    /* Wrapper scaling iframe agar header, hamburger menu & dock bawah tampil utuh */
     .iframe-wrap {
       flex: 1;
       width: 100%;
+      height: 100%;
       overflow: hidden;
       position: relative;
       background: var(--surface);
     }
 
     .iframe-wrap iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
       width: var(--app-w);
       height: calc(100% / var(--scale));
       border: none;
       transform: scale(var(--scale));
       transform-origin: top left;
       background: var(--surface);
+      display: block;
     }
 
     /* Home indicator bar */
@@ -174,6 +181,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      border-top: 1px solid rgba(30, 27, 46, 0.06);
+      z-index: 2;
     }
 
     .iphone-homebar span {
@@ -289,7 +298,7 @@
       :root {
         --frame-w: 336px;
         --frame-h: 690px;
-        --scale: 0.78; /* 312px / 400px */
+        --scale: 0.76; /* (336 - 24 - 8) / 400 */
       }
       .float-card {
         display: none;
@@ -324,7 +333,7 @@
           <iframe
             src="./index.html?demo=1"
             title="IAN Finance Live Demo Dashboard"
-            loading="lazy">
+            loading="eager">
           </iframe>
         </div>
         <div class="iphone-homebar"><span></span></div>
