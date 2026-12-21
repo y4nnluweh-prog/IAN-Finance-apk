@@ -3,6 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <script>
+    (function () {
+      const isStandalone =
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true;
+      const isWebView =
+        /\bwv\b|; wv\)/i.test(navigator.userAgent || '') ||
+        Boolean(window.AndroidInterface || window.IANNative || window.WebViewBridge || window.Capacitor || window.cordova);
+
+      if (isStandalone || isWebView) {
+        window.location.replace('./index.html');
+      }
+    })();
+  </script>
   <title>IAN Finance — Interactive Live Demo</title>
   <style>
     :root {
@@ -710,6 +724,7 @@
           </div>
           <div class="iframe-wrap">
             <iframe
+              id="demo-app-frame"
               src="./index.html?demo=1"
               title="IAN Finance Live Demo Dashboard"
               loading="eager">
@@ -953,6 +968,151 @@
       }
     }
 
+    // 4. KUNCI DEMO MODE / READ-ONLY UNTUK 4 MENU DI PROFIL (Sidik Jari, Ganti PIN, Backup & Restore, Pasang Aplikasi)
+    function initDemoReadOnlyGuard() {
+      const frame = document.getElementById("demo-app-frame");
+      if (!frame) return;
+
+      const LOCK_PATTERNS = [
+        /keamanan sidik jari/i,
+        /ganti pin keamanan/i,
+        /backup\s*&\s*restore/i,
+        /pasang aplikasi standalone/i
+      ];
+
+      function injectGuardStyles(doc) {
+        if (doc.getElementById("ian-demo-ro-style")) return;
+        const style = doc.createElement("style");
+        style.id = "ian-demo-ro-style";
+        style.textContent = `
+          .ian-demo-ro-card {
+            position: relative !important;
+            opacity: 0.78 !important;
+            cursor: not-allowed !important;
+            user-select: none !important;
+          }
+          .ian-demo-ro-card button,
+          .ian-demo-ro-card input,
+          .ian-demo-ro-card select,
+          .ian-demo-ro-card textarea,
+          .ian-demo-ro-card a {
+            pointer-events: none !important;
+            cursor: not-allowed !important;
+            opacity: 0.65 !important;
+          }
+          .ian-demo-ro-note {
+            margin-top: 8px;
+            padding: 6px 10px;
+            border-radius: 10px;
+            border: 2px dashed #1e1b2e;
+            background: #fff1b8;
+            color: #1e1b2e;
+            font-size: 11px;
+            font-weight: 800;
+            line-height: 1.35;
+          }
+          #ian-demo-ro-toast {
+            position: fixed;
+            left: 50%;
+            bottom: 72px;
+            transform: translateX(-50%) translateY(12px);
+            background: #1e1b2e;
+            color: #fffdf7;
+            padding: 8px 14px;
+            border-radius: 12px;
+            border: 2px solid #fff1b8;
+            font-size: 11.5px;
+            font-weight: 800;
+            z-index: 99999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 180ms ease, transform 180ms ease;
+            text-align: center;
+            max-width: 90%;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+          }
+          #ian-demo-ro-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+          }
+        `;
+        doc.head.appendChild(style);
+      }
+
+      let toastTimer = null;
+      function showDemoToast(doc, message) {
+        let toast = doc.getElementById("ian-demo-ro-toast");
+        if (!toast) {
+          toast = doc.createElement("div");
+          toast.id = "ian-demo-ro-toast";
+          doc.body.appendChild(toast);
+        }
+        toast.textContent = message || "Mode Demo (Read-Only): fitur ini dinonaktifkan.";
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove("show");
+        }, 2200);
+      }
+
+      function applyReadOnlyToProfileCards(doc) {
+        if (!doc || !doc.body) return;
+        injectGuardStyles(doc);
+
+        const candidates = doc.querySelectorAll("section, .card, .bio-profile-card, #page-content > div > div, #page-content > section");
+        candidates.forEach((card) => {
+          if (card.dataset.ianDemoLocked === "1") return;
+          const heading = card.querySelector("h2, h3, h4, .card-title");
+          const headingText = (heading ? heading.textContent : "").trim();
+          const isTarget = LOCK_PATTERNS.some((rx) => rx.test(headingText));
+          if (!isTarget) return;
+
+          card.dataset.ianDemoLocked = "1";
+          card.classList.add("ian-demo-ro-card");
+          card.setAttribute("aria-disabled", "true");
+
+          card.querySelectorAll("button, input, select, textarea").forEach((el) => {
+            el.setAttribute("disabled", "disabled");
+            el.setAttribute("aria-disabled", "true");
+            if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+              el.setAttribute("readonly", "readonly");
+            }
+          });
+
+          if (!card.querySelector(".ian-demo-ro-note")) {
+            const note = doc.createElement("div");
+            note.className = "ian-demo-ro-note";
+            note.textContent = "🔒 Mode Demo / Read-Only — Fitur ini dinonaktifkan dan tidak dapat diakses pada tampilan demo.";
+            card.appendChild(note);
+          }
+
+          card.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            showDemoToast(doc, "Mode Demo / Read-Only: fitur ini tidak dapat diakses.");
+          }, true);
+        });
+      }
+
+      function attachObserver() {
+        try {
+          const doc = frame.contentDocument || frame.contentWindow?.document;
+          if (!doc || !doc.body) return;
+          applyReadOnlyToProfileCards(doc);
+
+          if (!doc.body.dataset.ianDemoObs) {
+            doc.body.dataset.ianDemoObs = "1";
+            const obs = new MutationObserver(() => applyReadOnlyToProfileCards(doc));
+            obs.observe(doc.body, { childList: true, subtree: true });
+          }
+        } catch (_) {}
+      }
+
+      frame.addEventListener("load", attachObserver);
+      attachObserver();
+      setInterval(attachObserver, 800);
+    }
+
     updateStatusClock();
     setInterval(updateStatusClock, 15000);
 
@@ -965,6 +1125,7 @@
     }
 
     initBatteryStatus();
+    initDemoReadOnlyGuard();
   </script>
 </body>
 </html>
