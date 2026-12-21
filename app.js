@@ -17,6 +17,7 @@
   let cachedNotifications = [];
   let notifSchedule = null;
   let inAppBannerTimer = null;
+  let tesseractPromise = null;
 
   let scanStream = null;
   let scanBusy = false;
@@ -32,8 +33,90 @@
     avatarDataUrl: ''
   };
 
+  /* ==================== SMOOTH NEO-BRUTALIST MOTION ==================== */
+  function injectSmoothMotionStyles() {
+    if (document.getElementById('ian-motion-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ian-motion-style';
+    style.textContent = `
+      :root {
+        --ian-ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --ian-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+      }
+      @keyframes ianPageIn {
+        0% { opacity: 0; transform: translateY(10px) scale(0.992); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes ianCardPop {
+        0% { opacity: 0; transform: translateY(8px) scale(0.97); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes ianBannerIn {
+        0% { opacity: 0; transform: translate(-50%, -18px) scale(0.96); }
+        100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      }
+      @keyframes ianPulseSoft {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.03); }
+      }
+      #page-content.ian-page-enter {
+        animation: ianPageIn 320ms var(--ian-ease) both;
+      }
+      #page-content.ian-page-enter .card {
+        animation: ianCardPop 360ms var(--ian-ease) both;
+      }
+      #page-content.ian-page-enter .stats-grid .card:nth-child(1) { animation-delay: 20ms; }
+      #page-content.ian-page-enter .stats-grid .card:nth-child(2) { animation-delay: 45ms; }
+      #page-content.ian-page-enter .stats-grid .card:nth-child(3) { animation-delay: 70ms; }
+      #page-content.ian-page-enter .stats-grid .card:nth-child(4) { animation-delay: 95ms; }
+      #page-content.ian-page-enter .stats-grid .card:nth-child(5) { animation-delay: 120ms; }
+      #page-content.ian-page-enter .stats-grid .card:nth-child(6) { animation-delay: 145ms; }
+      .card, .btn, .dock-nav-btn, #btn-scan-receipt {
+        transition: transform 200ms var(--ian-spring), box-shadow 200ms var(--ian-ease), background-color 200ms var(--ian-ease);
+        will-change: transform;
+      }
+      .btn:active, .dock-nav-btn:active {
+        transform: translateY(2px) scale(0.97) !important;
+      }
+      #btn-scan-receipt:active {
+        transform: translateY(1px) scale(0.94) !important;
+      }
+      #ian-sys-notif-banner:not(.hidden) {
+        animation: ianBannerIn 300ms var(--ian-spring) both;
+      }
+      #modal-backdrop:not(.hidden) #modal-body {
+        animation: ianCardPop 260ms var(--ian-spring) both;
+      }
+      .ian-scanning-pulse {
+        animation: ianPulseSoft 1.1s ease-in-out infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #page-content.ian-page-enter,
+        #page-content.ian-page-enter .card,
+        #ian-sys-notif-banner,
+        #modal-backdrop #modal-body,
+        .ian-scanning-pulse {
+          animation: none !important;
+        }
+        .card, .btn, .dock-nav-btn, #btn-scan-receipt {
+          transition: none !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function replayPageMotion() {
+    const el = document.getElementById('page-content');
+    if (!el || prefersReducedMotion()) return;
+    el.classList.remove('ian-page-enter');
+    void el.offsetWidth;
+    el.classList.add('ian-page-enter');
+  }
+
   /* ==================== INIT & THEME ==================== */
   async function init() {
+    injectSmoothMotionStyles();
     await DB.openDB();
     await DB.seedDefaultsIfNeeded();
     if ('serviceWorker' in navigator) {
@@ -141,7 +224,7 @@
     profileBtn.innerHTML = `${avatarMarkup}<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Profil</span>`;
   }
 
-  function readImageAsCompressedDataUrl(file, maxSize = 360, quality = 0.82) {
+  function readImageAsCompressedDataUrl(file, maxSize = 900, quality = 0.88) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
@@ -178,11 +261,7 @@
       const second = Number(parts.find((p) => p.type === 'second')?.value ?? now.getSeconds());
       return { hour, minute, second };
     } catch (_) {
-      return {
-        hour: now.getHours(),
-        minute: now.getMinutes(),
-        second: now.getSeconds()
-      };
+      return { hour: now.getHours(), minute: now.getMinutes(), second: now.getSeconds() };
     }
   }
 
@@ -449,7 +528,7 @@
     }, 5 * 60 * 1000);
   }
 
-  /* ==================== SCAN STRUK AUTO-INPUT (ANTI-SLOP) ==================== */
+  /* ==================== SCAN STRUK AUTO-INPUT (OCR + AI) ==================== */
   function stopCameraStream() {
     if (scanStream) {
       scanStream.getTracks().forEach((t) => t.stop());
@@ -461,7 +540,7 @@
     const text = String(rawText || '');
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    const totalLine = lines.find((l) => /(total|grand\s*total|bayar|tunai|tagihan|subtotal)/i.test(l));
+    const priorityLines = lines.filter((l) => /(total|grand\s*total|harga|bayar|tagihan|subtotal|jumlah)/i.test(l));
     const extractRupiahNums = (s) => {
       const matches = [...s.matchAll(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})/gi)];
       return matches
@@ -470,12 +549,15 @@
     };
 
     let amount = 0;
-    if (totalLine) {
-      const nums = extractRupiahNums(totalLine);
-      if (nums.length) amount = Math.max(...nums);
+    for (const line of priorityLines) {
+      const nums = extractRupiahNums(line);
+      if (nums.length) {
+        amount = nums[nums.length - 1];
+        break;
+      }
     }
     if (!amount) {
-      const allNums = extractRupiahNums(text);
+      const allNums = extractRupiahNums(text).filter((n) => n < 100000000);
       if (allNums.length) amount = Math.max(...allNums);
     }
 
@@ -488,8 +570,45 @@
       if (ymd) date = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
     }
 
-    const merchant = sanitizeAIText(lines[0] || 'Struk Belanja').slice(0, 48);
+    const brandLine =
+      lines.find((l) => /(mart|minimarket|alfa|indo|kuota|axis|telkomsel|struk|toko|store|cafe)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
+      lines.find((l) => !/^(y\/n|tanggal|id\s*transaksi|no\.\s*hp|\d{2}\/\d{2}\/\d{4})/i.test(l)) ||
+      'Struk Belanja';
+
+    const merchant = sanitizeAIText(brandLine).slice(0, 48);
     return { amount, date, note: `Scan: ${merchant}` };
+  }
+
+  function loadTesseractOCR() {
+    if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
+      return Promise.resolve(window.Tesseract);
+    }
+    if (tesseractPromise) return tesseractPromise;
+    tesseractPromise = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+      script.async = true;
+      script.onload = () => resolve(window.Tesseract || null);
+      script.onerror = () => resolve(null);
+      document.head.appendChild(script);
+    });
+    return tesseractPromise;
+  }
+
+  async function tryOcrReceiptLocal(dataUrl) {
+    try {
+      const Tess = await loadTesseractOCR();
+      if (!Tess || typeof Tess.recognize !== 'function') return null;
+      const result = await Tess.recognize(dataUrl, 'eng+ind');
+      const rawText = result?.data?.text || '';
+      const parsed = parseReceiptTextToTx(rawText);
+      if (parsed && toIntRupiah(parsed.amount) >= 500) {
+        return parsed;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   async function tryOcrReceiptWithAI(dataUrl) {
@@ -501,8 +620,8 @@
     if (!base64) return null;
 
     const prompt =
-      'Baca struk belanja ini secara akurat (anti-slop: jangan mengarang nominal jika tidak terbaca). ' +
-      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Belanja"}';
+      'Baca struk belanja ini. Kembalikan HANYA JSON valid: ' +
+      '{"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Belanja"}';
 
     try {
       const resp = await fetch(endpoint, {
@@ -530,12 +649,6 @@
     }
   }
 
-  function estimateReceiptFallbackFromImage(dataUrl) {
-    // Anti-slop: tidak menebak nominal palsu secara diam-diam; kembalikan null agar pengguna melengkapi di form cepat.
-    if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
-    return null;
-  }
-
   async function saveScannedTransaction({ amount, date, note, categoryHint = '' }) {
     const [accounts, categories] = await Promise.all([
       DB.dbGetAll('accounts'),
@@ -554,7 +667,7 @@
       expCats[0] ||
       null;
 
-    const cleanNote = sanitizeAIText(note || 'Scan Struk Belanja').slice(0, 64);
+    const cleanNote = sanitizeAIText(note || 'Struk Belanja').slice(0, 64);
     const tx = {
       id: uid('tx'),
       type: 'expense',
@@ -571,23 +684,23 @@
     await applyTxBalanceEffect(tx, false);
     await refreshNotifications(false);
     triggerSuccessFeedback(false);
-    showToast(`Struk terinput otomatis: ${formatRp(tx.amount)}`, 'success');
+    showToast(`Auto-input: ${formatRp(tx.amount)} (${cleanNote})`, 'success');
     if (currentPage === 'dashboard' || currentPage === 'transactions') {
       navigate(currentPage);
     }
     return true;
   }
 
-  function showInlineScanQuickForm(dataUrl, reasonText) {
+  function showInlineScanQuickForm(reasonText) {
     const wrap = document.getElementById('scan-fallback-wrap');
     if (!wrap) return;
     wrap.classList.remove('hidden');
     wrap.innerHTML = `
       <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">${escHtml(reasonText)}</div>
       <form id="scan-quick-form" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <input type="text" name="note" value="Scan Struk Belanja" placeholder="Nama toko/catatan" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="text" name="note" value="Struk Belanja" placeholder="Catatan" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
         <input type="number" name="amount" min="500" step="1" required placeholder="Total (Rp)" style="width:130px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
-        <button type="submit" class="btn btn-sm btn-primary">Input Sekarang</button>
+        <button type="submit" class="btn btn-sm btn-primary">Simpan</button>
       </form>
     `;
     document.getElementById('scan-quick-form')?.addEventListener('submit', async (ev) => {
@@ -598,7 +711,7 @@
         showToast('Nominal minimal Rp500.', 'error');
         return;
       }
-      const note = String(fd.get('note') || 'Scan Struk Belanja').trim();
+      const note = String(fd.get('note') || 'Struk Belanja').trim();
       stopCameraStream();
       closeModal();
       await saveScannedTransaction({ amount, date: getTodayISO(), note });
@@ -609,17 +722,22 @@
     if (scanBusy) return;
     scanBusy = true;
     const statusEl = document.getElementById('scan-status');
-    if (statusEl) statusEl.textContent = 'Memindai struk & menginput otomatis...';
+    const scanBtn = document.getElementById('btn-capture-scan');
+    if (statusEl) statusEl.textContent = 'Membaca struk otomatis...';
+    if (scanBtn) {
+      scanBtn.disabled = true;
+      scanBtn.classList.add('ian-scanning-pulse');
+    }
 
     try {
       let parsed = await tryOcrReceiptWithAI(dataUrl);
       if (!parsed) {
-        parsed = estimateReceiptFallbackFromImage(dataUrl);
+        parsed = await tryOcrReceiptLocal(dataUrl);
       }
 
       if (!parsed || toIntRupiah(parsed.amount) < 500) {
-        if (statusEl) statusEl.textContent = 'Nominal struk tidak terbaca jelas (anti-slop: tidak mengarang angka).';
-        showInlineScanQuickForm(dataUrl, 'Lengkapi total struk di bawah ini untuk langsung mencatat:');
+        if (statusEl) statusEl.textContent = 'Nominal belum terbaca pada foto ini.';
+        showInlineScanQuickForm('Masukkan nominal struk untuk mencatat:');
         return;
       }
 
@@ -628,6 +746,10 @@
       await saveScannedTransaction(parsed);
     } finally {
       scanBusy = false;
+      if (scanBtn) {
+        scanBtn.disabled = false;
+        scanBtn.classList.remove('ian-scanning-pulse');
+      }
     }
   }
 
@@ -637,25 +759,28 @@
 
     stopCameraStream();
     openModal(`
-      <h3 style="margin:0 0 8px;">Scan Struk Belanja (Auto-Input)</h3>
+      <h3 style="margin:0 0 8px;">Scan Struk Belanja</h3>
       <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Membuka kamera...</div>
       <div style="position:relative; border:2px solid var(--border); border-radius:14px; overflow:hidden; background:#111; margin-bottom:10px;">
         <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:300px; object-fit:cover; display:block;"></video>
+        <img id="scan-preview-img" class="hidden" alt="Preview Struk" style="width:100%; max-height:300px; object-fit:contain; display:block; background:#181818;" />
         <canvas id="scan-canvas" class="hidden"></canvas>
       </div>
       <div id="scan-fallback-wrap" class="hidden" style="margin-bottom:10px; padding:10px; border:1.5px solid var(--border); border-radius:12px; background:var(--surface);"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
-        <button type="button" class="btn btn-primary" id="btn-capture-scan">📷 Scan & Input Otomatis</button>
+        <button type="button" class="btn btn-primary" id="btn-capture-scan">📷 Scan</button>
         <label class="btn btn-sm" style="cursor:pointer;">
-          🖼️ Kamera / Galeri
-          <input type="file" id="inp-scan-file" accept="image/*" capture="environment" hidden />
+          🖼️ Galeri
+          <input type="file" id="inp-scan-file" accept="image/*" hidden />
         </label>
         <button type="button" class="btn btn-sm" id="btn-close-scan">Tutup</button>
       </div>
     `);
 
     const video = document.getElementById('scan-video');
+    const previewImg = document.getElementById('scan-preview-img');
     const statusEl = document.getElementById('scan-status');
+    let lastPickedDataUrl = '';
 
     document.getElementById('btn-close-scan')?.addEventListener('click', () => {
       stopCameraStream();
@@ -665,12 +790,25 @@
     document.getElementById('inp-scan-file')?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => processReceiptImageDataUrl(String(reader.result || ''));
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await readImageAsCompressedDataUrl(file, 1100, 0.9);
+        lastPickedDataUrl = compressed;
+        if (video) video.classList.add('hidden');
+        if (previewImg) {
+          previewImg.src = compressed;
+          previewImg.classList.remove('hidden');
+        }
+        await processReceiptImageDataUrl(compressed);
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message || 'Gagal memuat gambar.';
+      }
     });
 
     document.getElementById('btn-capture-scan')?.addEventListener('click', async () => {
+      if (lastPickedDataUrl) {
+        await processReceiptImageDataUrl(lastPickedDataUrl);
+        return;
+      }
       if (!video || !video.videoWidth || !video.videoHeight) {
         document.getElementById('inp-scan-file')?.click();
         return;
@@ -680,7 +818,8 @@
       canvas.height = video.videoHeight;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      lastPickedDataUrl = dataUrl;
       await processReceiptImageDataUrl(dataUrl);
     });
 
@@ -694,12 +833,12 @@
           video.srcObject = scanStream;
           await video.play().catch(() => {});
         }
-        if (statusEl) statusEl.textContent = 'Kamera aktif. Arahkan ke struk lalu tekan Scan & Input Otomatis.';
+        if (statusEl) statusEl.textContent = 'Arahkan ke struk lalu tekan Scan.';
       } catch (_) {
-        if (statusEl) statusEl.textContent = 'Kamera live diblokir browser. Tekan Kamera / Galeri untuk foto struk.';
+        if (statusEl) statusEl.textContent = 'Kamera tidak aktif. Tekan Galeri untuk memilih foto struk.';
       }
     } else if (statusEl) {
-      statusEl.textContent = 'Kamera live tidak tersedia. Tekan Kamera / Galeri untuk foto struk.';
+      statusEl.textContent = 'Tekan Galeri untuk memilih foto struk.';
     }
   }
 
@@ -742,7 +881,9 @@
   function detectNativeApkBridge() {
     if (typeof window.AndroidInterface?.showNotification === 'function') return 'AndroidInterface';
     if (typeof window.IANNative?.notify === 'function') return 'IANNative';
+    if (typeof window.WebViewBridge?.postMessage === 'function') return 'WebViewBridge';
     if (window.Capacitor?.Plugins?.LocalNotifications?.schedule) return 'Capacitor';
+    if (window.cordova?.plugins?.notification?.local?.schedule) return 'Cordova';
     return null;
   }
 
@@ -948,6 +1089,9 @@
     if (bridge === 'IANNative') {
       try { window.IANNative.notify(cleanTitle, cleanBody); return true; } catch (_) {}
     }
+    if (bridge === 'WebViewBridge') {
+      try { window.WebViewBridge.postMessage(JSON.stringify({ type: 'notify', title: cleanTitle, body: cleanBody })); return true; } catch (_) {}
+    }
     if (bridge === 'Capacitor') {
       try {
         await window.Capacitor.Plugins.LocalNotifications.schedule({
@@ -956,30 +1100,41 @@
         return true;
       } catch (_) {}
     }
-
-    if ('Notification' in window && Notification.permission === 'granted') {
+    if (bridge === 'Cordova') {
       try {
-        if ('serviceWorker' in navigator) {
-          const reg = await navigator.serviceWorker.getRegistration();
-          if (reg && typeof reg.showNotification === 'function') {
-            await reg.showNotification(cleanTitle, {
-              body: cleanBody,
-              tag,
-              renotify: true,
-              icon: './icon-192.png',
-              badge: './icon-192.png'
-            });
-            showInAppSystemBanner(cleanTitle, cleanBody);
-            return true;
-          }
-        }
-      } catch (_) {}
-
-      try {
-        new Notification(cleanTitle, { body: cleanBody, tag });
-        showInAppSystemBanner(cleanTitle, cleanBody);
+        window.cordova.plugins.notification.local.schedule({ id: Date.now() % 2147483647, title: cleanTitle, text: cleanBody });
         return true;
       } catch (_) {}
+    }
+
+    if ('Notification' in window) {
+      if (Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (_) {}
+      }
+      if (Notification.permission === 'granted') {
+        try {
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg && typeof reg.showNotification === 'function') {
+              await reg.showNotification(cleanTitle, {
+                body: cleanBody,
+                tag,
+                renotify: true,
+                icon: './icon-192.png',
+                badge: './icon-192.png'
+              });
+              showInAppSystemBanner(cleanTitle, cleanBody);
+              return true;
+            }
+          }
+        } catch (_) {}
+
+        try {
+          new Notification(cleanTitle, { body: cleanBody, tag });
+          showInAppSystemBanner(cleanTitle, cleanBody);
+          return true;
+        } catch (_) {}
+      }
     }
 
     showInAppSystemBanner(cleanTitle, cleanBody);
@@ -993,13 +1148,13 @@
       return 'granted';
     }
     if (!('Notification' in window)) {
-      showToast('WebView APK ini tidak mengekspos Notification API; mode banner & riwayat aktif.', 'warn');
+      showToast('WebView APK tidak mendukung status bar notif tanpa plugin native; banner aktif.', 'warn');
       return 'webview-fallback';
     }
     if (Notification.permission === 'granted') return 'granted';
     const perm = await Notification.requestPermission();
     if (perm === 'granted') showToast('Izin notifikasi HP aktif!', 'success');
-    else showToast('Izin notifikasi belum diberikan; banner dalam aplikasi tetap aktif.', 'warn');
+    else showToast('Izin notifikasi belum diberikan; banner aktif.', 'warn');
     return perm;
   }
 
@@ -1086,7 +1241,7 @@
         action: 'transactions'
       };
       const sent = await pushDeviceNotification(sample.title, sample.body, 'ian-test-notif', sample.severity, sample.action);
-      showToast(sent ? 'Notifikasi dikirim ke HP!' : 'Notifikasi banner & riwayat terkirim (WebView APK tanpa bridge native).', 'success');
+      showToast(sent ? 'Notifikasi dikirim ke HP!' : 'Banner notifikasi tampil (WebView APK tanpa plugin native).', 'success');
       openNotificationModal();
     });
 
@@ -1425,6 +1580,7 @@
       case 'reports': await renderReports(); break;
       case 'settings': await renderSettings(); break;
     }
+    replayPageMotion();
   }
 
   /* ==================== 1. DASHBOARD ==================== */
@@ -2725,7 +2881,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        pendingAvatar = await readImageAsCompressedDataUrl(file);
+        pendingAvatar = await readImageAsCompressedDataUrl(file, 360, 0.82);
         const current = await getUserProfile();
         await saveUserProfile({ ...current, avatarDataUrl: pendingAvatar });
         await syncSidebarProfileDock();
