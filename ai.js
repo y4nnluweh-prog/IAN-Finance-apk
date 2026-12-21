@@ -1,9 +1,30 @@
 /**
  * IAN Finance — Gemini AI Client (via Backend Proxy)
+ * Gaya respons natural, cerdas, dan ringkas seperti Gemini + Filter Anti-Slop.
  * Tidak pernah menyimpan API key di frontend & tidak pernah mengirim PIN.
  */
 
 const DEFAULT_AI_ENDPOINT = 'https://ian-finance-apk.y4nnluweh.workers.dev';
+
+const SMART_SYSTEM_PROMPT = `Kamu adalah asisten keuangan pribadi di dalam aplikasi IAN Finance.
+Gaya bicara: natural, cerdas, hangat, ringkas, dan praktis seperti Gemini.
+Aturan Anti-Slop:
+1. Langsung jawab pertanyaan pengguna tanpa sapaan robotik (jangan tulis "Halo! Saya Asisten Keuangan..." atau penutup klise seperti "Semoga membantu").
+2. Jangan pernah memakai label kaku seperti [Data Aktual] atau [Rekomendasi AI].
+3. Hanya gunakan angka yang ada di konteks keuangan. Jangan mengarang atau menebak nominal.
+4. Jika data transaksi/saldo masih Rp0 atau kosong, jelaskan secara singkat bahwa belum ada transaksi tercatat, lalu berikan 1-2 langkah praktis atau tips keuangan umum yang relevan.
+5. Gunakan paragraf pendek atau maksimal 3-4 poin singkat agar nyaman dibaca di layar HP.`;
+
+function cleanAntiSlop(text) {
+  if (!text) return 'Belum ada respons dari AI. Coba tanyakan lagi.';
+  return String(text)
+    .replace(/^(halo[!,.]?|hai[!,.]?|tentu( saja)?|baik(lah)?|saya asisten keuangan[^.\n]*)[!.,:\s]*/i, '')
+    .replace(/\[Data Aktual\]|\[Rekomendasi AI\]/gi, '')
+    .replace(/^\s*Berdasarkan\s+untuk\s+periode[^:\n]*:\s*/i, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n*(semoga (membantu|bermanfaat)[^.\n]*|jangan ragu[^.\n]*|ada lagi yang bisa saya bantu[^?\n]*\??)\s*$/i, '')
+    .trim();
+}
 
 async function getAIEndpoint() {
   const rec = await window.IAN_DB.dbGet('meta', 'ai_endpoint');
@@ -133,7 +154,7 @@ async function buildFinancialContext() {
 async function askAI(message, history = []) {
   const endpoint = await getAIEndpoint();
   if (!endpoint) {
-    throw new Error('URL Backend AI Endpoint belum diatur di halaman Pengaturan.');
+    throw new Error('URL Backend AI Endpoint belum diatur di halaman Profil.');
   }
   const cleanMsg = String(message || '').trim();
   if (!cleanMsg) {
@@ -151,6 +172,7 @@ async function askAI(message, history = []) {
       signal: controller.signal,
       body: JSON.stringify({
         message: cleanMsg,
+        systemInstruction: SMART_SYSTEM_PROMPT,
         context,
         history: history.slice(-8)
       })
@@ -162,7 +184,7 @@ async function askAI(message, history = []) {
       throw new Error(data?.error || `Permintaan AI gagal (HTTP ${res.status}).`);
     }
     return {
-      reply: data.reply,
+      reply: cleanAntiSlop(data.reply),
       model: data.model || 'gemini-2.5-flash',
       timestamp: data.timestamp || new Date().toISOString()
     };
@@ -177,6 +199,8 @@ async function askAI(message, history = []) {
 
 window.IAN_AI = {
   DEFAULT_AI_ENDPOINT,
+  SMART_SYSTEM_PROMPT,
+  cleanAntiSlop,
   getAIEndpoint,
   setAIEndpoint,
   testAIConnection,
