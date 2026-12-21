@@ -5,9 +5,57 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
+  /* ==================== KONFIGURASI APK & BLOKIR LIVE DEMO ==================== */
+  // Ganti dengan URL direct download .apk Anda (misal GitHub Releases atau ./ian-finance.apk)
+  const APK_DOWNLOAD_URL = './ian-finance.apk';
+  const APK_FILE_NAME = 'IAN-Finance.apk';
+
+  function isRunningInsideApkOrStandalone() {
+    const ua = navigator.userAgent || '';
+    const isAndroidWebView = /\bwv\b/i.test(ua) || /; wv\)/i.test(ua);
+    const hasNativeBridge = Boolean(
+      window.AndroidInterface ||
+      window.IANNative ||
+      window.WebViewBridge ||
+      window.Capacitor ||
+      window.cordova
+    );
+    const isStandaloneDisplay =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+
+    return isAndroidWebView || hasNativeBridge || isStandaloneDisplay;
+  }
+
+  function enforceNoLiveDemoInApp() {
+    const isApk = isRunningInsideApkOrStandalone();
+    const isDemoPage =
+      /demo\.html/i.test(window.location.pathname) ||
+      new URLSearchParams(window.location.search).get('demo') === '1' ||
+      /mode=demo/i.test(window.location.search);
+
+    if (isApk && isDemoPage) {
+      window.location.replace('./index.html');
+      return true;
+    }
+
+    if (isApk) {
+      document.addEventListener('click', (e) => {
+        const link = e.target.closest('a[href*="demo.html"], a[href*="demo=1"], [data-href*="demo.html"]');
+        if (link) {
+          e.preventDefault();
+          e.stopPropagation();
+          showToast('Mode Live Demo dinonaktifkan di dalam aplikasi.', 'warn');
+        }
+      }, true);
+    }
+    return false;
+  }
+
+  // Jika sedang berjalan di dalam APK/Standalone, IS_DEMO_MODE dipaksa FALSE
   const IS_DEMO_MODE =
-    Boolean(SEC?.isDemoMode) ||
-    new URLSearchParams(window.location.search).get('demo') === '1';
+    !isRunningInsideApkOrStandalone() &&
+    (Boolean(SEC?.isDemoMode) || new URLSearchParams(window.location.search).get('demo') === '1');
 
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
@@ -152,7 +200,6 @@
   function mountDemoBanner() {
     if (!IS_DEMO_MODE || document.getElementById('ian-demo-banner')) return;
 
-    // Pastikan hamburger menu / drawer tampil penuh & tidak terpotong banner demo
     if (!document.getElementById('ian-demo-fix-style')) {
       const fixStyle = document.createElement('style');
       fixStyle.id = 'ian-demo-fix-style';
@@ -522,6 +569,7 @@
 
   /* ==================== INIT & THEME ==================== */
   async function init() {
+    if (enforceNoLiveDemoInApp()) return;
     injectSmoothMotionStyles();
 
     if (!IS_DEMO_MODE) {
@@ -3415,6 +3463,7 @@
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
     const initials = getProfileInitials(profile.name);
     const roleEmailLine = [profile.role, profile.email].filter(Boolean).join(' • ');
+    const isApk = isRunningInsideApkOrStandalone();
 
     document.getElementById('page-content').innerHTML = `
       <div class="card card-lavender" style="margin-bottom:14px;">
@@ -3483,6 +3532,22 @@
             <label class="btn btn-sm" style="cursor:pointer;">⬆️ Import JSON<input type="file" id="inp-import-json" accept="application/json" hidden /></label>
           </div>
         </div>
+
+        ${!isApk ? `
+        <div class="card card-mint">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <h3 style="margin:0;">Unduh Aplikasi Android (APK)</h3>
+            <span class="badge badge-income">APK Asli</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--pastel-ink); opacity:0.9; line-height:1.45; margin-bottom:10px;">
+            Pasang IAN Finance langsung sebagai aplikasi Android (.apk) tanpa membuka browser dan tanpa mode Live Demo.
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-download-apk">⬇️ Unduh APK IAN Finance</button>
+          </div>
+          <div id="apk-download-status" style="font-size:11.5px; color:var(--pastel-ink); margin-top:6px; font-weight:700;"></div>
+        </div>
+        ` : ''}
       </div>
     `;
 
@@ -3577,6 +3642,47 @@
         navigate('dashboard');
       } catch (err) {
         showToast(`Gagal restore: ${err.message}`, 'error');
+      }
+    });
+
+    document.getElementById('btn-download-apk')?.addEventListener('click', async () => {
+      const statusEl = document.getElementById('apk-download-status');
+      const btn = document.getElementById('btn-download-apk');
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Memeriksa file APK...';
+
+      try {
+        const res = await fetch(APK_DOWNLOAD_URL, { method: 'HEAD' });
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || contentType.includes('text/html')) {
+          if (statusEl) {
+            statusEl.textContent = 'File APK belum tersedia di server. Upload ian-finance.apk ke repo/GitHub Releases terlebih dahulu.';
+          }
+          showToast('File ian-finance.apk belum ditemukan.', 'warn');
+          return;
+        }
+
+        const a = document.createElement('a');
+        a.href = APK_DOWNLOAD_URL;
+        a.download = APK_FILE_NAME;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        if (statusEl) statusEl.textContent = 'Unduhan APK dimulai...';
+        showToast('Mengunduh IAN Finance APK...', 'success');
+      } catch (_) {
+        const a = document.createElement('a');
+        a.href = APK_DOWNLOAD_URL;
+        a.download = APK_FILE_NAME;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        if (statusEl) statusEl.textContent = 'Membuka tautan unduhan APK...';
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
   }
