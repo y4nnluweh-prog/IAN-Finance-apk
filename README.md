@@ -14,7 +14,7 @@
 ## 🌐 Live Preview
 
 > **Live Demo Interaktif:** [**Buka IAN Finance Demo**](https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html)  
-> Link langsung: https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html
+> Link langsung: https://y4nnluweh-prog.github.io/IAN-Finance-apk/
 >
 > Nikmati pengalaman menggunakan IAN Finance melalui tampilan demo yang praktis dan mudah dijelajahi.
 
