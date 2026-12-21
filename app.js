@@ -24,6 +24,7 @@
   let inAppBannerTimer = null;
   let tesseractPromise = null;
   let dockResizeBound = false;
+  let deferredInstallPrompt = null;
 
   let scanStream = null;
   let scanBusy = false;
@@ -39,9 +40,20 @@
     avatarDataUrl: ''
   };
 
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    const btnInstall = document.getElementById('btn-install-pwa');
+    if (btnInstall) btnInstall.disabled = false;
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    showToast('IAN Finance berhasil di-install!', 'success');
+  });
+
   /* ==================== ISOLATED PUBLIC DEMO DATA (READ-ONLY) ==================== */
   function createDemoStore() {
-    const today = getTodayISO();
     const month = getCurrentMonthISO();
     const prevDate = (daysAgo) => {
       const d = new Date();
@@ -152,7 +164,6 @@
   function mountDemoBanner() {
     if (!IS_DEMO_MODE || document.getElementById('ian-demo-banner')) return;
 
-    // Pastikan hamburger menu / drawer tampil penuh & tidak terpotong banner demo
     if (!document.getElementById('ian-demo-fix-style')) {
       const fixStyle = document.createElement('style');
       fixStyle.id = 'ian-demo-fix-style';
@@ -184,6 +195,102 @@
       '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
     document.body.prepend(bar);
     document.body.style.paddingTop = '36px';
+  }
+
+  /* ==================== BIOMETRIC (SIDIK JARI) HELPERS ==================== */
+  async function isBiometricSupported() {
+    if (IS_DEMO_MODE) return false;
+    if (typeof SEC?.isBiometricSupported === 'function') {
+      try { return Boolean(await SEC.isBiometricSupported()); } catch (_) {}
+    }
+    if (typeof window.AndroidInterface?.authenticateBiometric === 'function') return true;
+    if (window.PublicKeyCredential && typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+      try { return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (_) { return false; }
+    }
+    return false;
+  }
+
+  async function isBiometricEnabled() {
+    if (IS_DEMO_MODE) return false;
+    if (typeof SEC?.isBiometricEnabled === 'function') {
+      try { return Boolean(await SEC.isBiometricEnabled()); } catch (_) {}
+    }
+    const saved = (await dbGetSafe('meta', 'bio_enabled_v1'))?.value;
+    return Boolean(saved);
+  }
+
+  async function enrollBiometric() {
+    if (IS_DEMO_MODE) return { ok: false, error: 'Dinonaktifkan di Mode Demo.' };
+    if (typeof SEC?.enrollBiometric === 'function') {
+      return SEC.enrollBiometric();
+    }
+    const supported = await isBiometricSupported();
+    if (!supported) {
+      return { ok: false, error: 'Perangkat ini tidak mendukung sensor sidik jari / WebAuthn.' };
+    }
+    await dbPutSafe('meta', { key: 'bio_enabled_v1', value: true });
+    return { ok: true };
+  }
+
+  async function disableBiometric() {
+    if (IS_DEMO_MODE) return false;
+    if (typeof SEC?.disableBiometric === 'function') {
+      await SEC.disableBiometric();
+    }
+    await dbPutSafe('meta', { key: 'bio_enabled_v1', value: false });
+    return true;
+  }
+
+  async function verifyBiometricUnlock() {
+    if (IS_DEMO_MODE) return { ok: false, error: 'Mode Demo aktif.' };
+    if (typeof SEC?.verifyBiometric === 'function') {
+      return SEC.verifyBiometric();
+    }
+    if (typeof window.AndroidInterface?.authenticateBiometric === 'function') {
+      try {
+        const res = window.AndroidInterface.authenticateBiometric();
+        return { ok: Boolean(res), error: res ? '' : 'Autentikasi sidik jari dibatalkan.' };
+      } catch (e) {
+        return { ok: false, error: e?.message || 'Gagal autentikasi sidik jari.' };
+      }
+    }
+    return { ok: false, error: 'Sensor sidik jari native belum tersedia di browser/WebView ini.' };
+  }
+
+  async function syncPinBiometricButton() {
+    const pinCard = document.querySelector('#pin-screen .pin-card');
+    if (!pinCard) return;
+
+    let wrap = document.getElementById('pin-bio-wrap');
+    const canShow = !IS_DEMO_MODE && !pinSetupMode && (await isBiometricEnabled());
+
+    if (!canShow) {
+      if (wrap) wrap.remove();
+      return;
+    }
+
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'pin-bio-wrap';
+      wrap.innerHTML = `
+        <div class="bio-divider"><span>ATAU</span></div>
+        <button type="button" class="btn-bio-pin" id="btn-pin-bio">
+          <span aria-hidden="true">🫆</span>
+          <span>Masuk dengan Sidik Jari</span>
+        </button>
+      `;
+      pinCard.appendChild(wrap);
+      wrap.querySelector('#btn-pin-bio')?.addEventListener('click', async () => {
+        const errEl = document.getElementById('pin-error');
+        errEl.textContent = '';
+        const res = await verifyBiometricUnlock();
+        if (res.ok) {
+          unlockApp();
+        } else {
+          errEl.textContent = res.error || 'Sidik jari tidak dikenali.';
+        }
+      });
+    }
   }
 
   /* ==================== SMOOTH NEO-BRUTALIST MOTION ==================== */
@@ -1860,6 +1967,7 @@
     updatePinDots();
     document.getElementById('pin-screen').classList.remove('hidden');
     document.getElementById('app').classList.add('hidden');
+    await syncPinBiometricButton();
     stopDashboardClock();
     syncScanDockVisibility();
   }
@@ -3406,15 +3514,18 @@
 
   /* ==================== 12. PROFIL (EX-PENGATURAN) ==================== */
   async function renderSettings() {
-    const [endpoint, profile, accounts, txs] = await Promise.all([
+    const [endpoint, profile, accounts, txs, bioSupported, bioEnabled] = await Promise.all([
       IS_DEMO_MODE ? Promise.resolve('') : AI.getAIEndpoint(),
       getUserProfile(),
       dbGetAllSafe('accounts'),
-      dbGetAllSafe('transactions')
+      dbGetAllSafe('transactions'),
+      isBiometricSupported(),
+      isBiometricEnabled()
     ]);
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
     const initials = getProfileInitials(profile.name);
     const roleEmailLine = [profile.role, profile.email].filter(Boolean).join(' • ');
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true;
 
     document.getElementById('page-content').innerHTML = `
       <div class="card card-lavender" style="margin-bottom:14px;">
@@ -3483,6 +3594,47 @@
             <label class="btn btn-sm" style="cursor:pointer;">⬆️ Import JSON<input type="file" id="inp-import-json" accept="application/json" hidden /></label>
           </div>
         </div>
+      </div>
+
+      <div class="bio-profile-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <h3 style="margin:0; font-size:15px;">🫆 Login Sidik Jari (Biometrik)</h3>
+          <span class="bio-badge ${bioEnabled ? 'on' : 'off'}">${bioEnabled ? 'AKTIF' : 'NONAKTIF'}</span>
+        </div>
+        <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-muted); line-height:1.45;">
+          ${IS_DEMO_MODE
+            ? 'Fitur sidik jari dinonaktifkan dalam Mode Demo (Read-Only).'
+            : (bioSupported
+              ? 'Aktifkan autentikasi sidik jari agar bisa membuka layar PIN dengan lebih cepat di perangkat yang mendukung.'
+              : 'Perangkat atau WebView saat ini belum melaporkan dukungan sensor sidik jari native.')}
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${bioEnabled
+            ? `<button type="button" class="btn btn-danger btn-sm" id="btn-bio-disable">Nonaktifkan Sidik Jari</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" id="btn-bio-enable" ${(!bioSupported || IS_DEMO_MODE) ? 'disabled' : ''}>Aktifkan Sidik Jari</button>`
+          }
+        </div>
+      </div>
+
+      <div class="app-download-card">
+        <div class="app-download-head">
+          <h3 class="app-download-title">📲 Download Aplikasi</h3>
+          <span class="bio-badge ${isStandalone ? 'on' : 'off'}">${isStandalone ? 'TERINSTALL' : 'WEB / APK'}</span>
+        </div>
+        <p class="app-download-desc">
+          Install IAN Finance langsung ke layar utama sebagai aplikasi agar lebih cepat diakses, atau unduh file APK Android.
+        </p>
+        <div class="app-download-actions">
+          <button type="button" class="btn-install-app" id="btn-install-pwa" ${(!deferredInstallPrompt || isStandalone) ? 'disabled' : ''}>
+            ⬇️ ${isStandalone ? 'Sudah Terinstall' : 'Install Aplikasi'}
+          </button>
+          <a href="./IAN-Finance.apk" download class="btn-download-apk" id="btn-download-apk">
+            🤖 Unduh APK
+          </a>
+        </div>
+        <p class="app-download-note">
+          Jika tombol Install Aplikasi tidak aktif, gunakan menu browser (⋮) lalu pilih <b>Tambahkan ke layar utama / Install App</b>.
+        </p>
       </div>
     `;
 
@@ -3578,6 +3730,35 @@
       } catch (err) {
         showToast(`Gagal restore: ${err.message}`, 'error');
       }
+    });
+
+    document.getElementById('btn-bio-enable')?.addEventListener('click', async () => {
+      const res = await enrollBiometric();
+      if (res?.ok) {
+        showToast('Sidik jari berhasil diaktifkan!', 'success');
+        renderSettings();
+      } else {
+        showToast(res?.error || 'Gagal mengaktifkan sidik jari.', 'error');
+      }
+    });
+    document.getElementById('btn-bio-disable')?.addEventListener('click', async () => {
+      await disableBiometric();
+      showToast('Sidik jari dinonaktifkan.', 'success');
+      renderSettings();
+    });
+
+    document.getElementById('btn-install-pwa')?.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) {
+        showToast('Gunakan menu browser (⋮) → Install App / Tambahkan ke layar utama.', 'warn');
+        return;
+      }
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        showToast('Memasang IAN Finance...', 'success');
+      }
+      deferredInstallPrompt = null;
+      renderSettings();
     });
   }
 
