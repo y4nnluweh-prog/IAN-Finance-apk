@@ -1346,7 +1346,7 @@
     scanBusy = true;
     const statusEl = document.getElementById('scan-status');
     const scanBtn = document.getElementById('btn-capture-scan');
-    if (statusEl) statusEl.textContent = 'Scan kilat & auto-input...';
+    if (statusEl) statusEl.textContent = 'Membaca nominal dan detail belanja...';
     if (scanBtn) {
       scanBtn.disabled = true;
       scanBtn.classList.add('ian-scanning-pulse');
@@ -1385,7 +1385,7 @@
     stopCameraStream();
     openModal(`
       <h3 style="margin:0 0 6px;">Scan Struk Belanja</h3>
-      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Arahkan ke struk lalu tekan Scan (auto-input).</div>
+      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Arahkan kamera ke struk, lalu tekan Scan untuk membaca transaksi secara otomatis.</div>
       <div style="position:relative; border:2px solid var(--border); border-radius:14px; overflow:hidden; background:#111; margin-bottom:10px;">
         <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:300px; object-fit:cover; display:block;"></video>
         <img id="scan-preview-img" class="hidden" alt="Preview Struk" style="width:100%; max-height:300px; object-fit:contain; display:block; background:#181818;" />
@@ -3607,11 +3607,10 @@
         ${!isApk ? `
         <div class="card card-mint">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <h3 style="margin:0;">Pasang Aplikasi Standalone</h3>
-            <span class="badge badge-income">Otomatis</span>
+            <h3 style="margin:0;">Install IAN Finance</h3>
           </div>
           <div style="font-size:12.5px; color:var(--pastel-ink); opacity:0.9; line-height:1.45; margin-bottom:10px;">
-            Pasang IAN Finance langsung dari web ini menjadi aplikasi standalone di layar utama HP/laptop (tanpa address bar browser &amp; tanpa Live Demo).
+            Tambahkan IAN Finance ke layar utama perangkatmu untuk akses lebih cepat dan pengalaman seperti aplikasi native.
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="btn btn-primary btn-sm" id="btn-download-apk">📲 Pasang Aplikasi Sekarang</button>
