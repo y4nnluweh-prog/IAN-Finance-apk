@@ -17,6 +17,24 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
+    /* Warna khusus tombol Hapus & Backspace di keypad PIN agar kontras dengan angka */
+    #pin-keypad button[data-key="clear"] {
+      background: #FFF0B3 !important;
+      color: #292929 !important;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    #pin-keypad button[data-key="back"] {
+      background: #FFD6E0 !important;
+      color: #292929 !important;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    #pin-keypad button[data-key="clear"]:active,
+    #pin-keypad button[data-key="back"]:active {
+      filter: brightness(0.95);
+    }
+
     .bio-divider {
       display: flex;
       align-items: center;
@@ -108,9 +126,9 @@
         <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
         <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
         <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
-        <button type="button" data-key="clear" style="font-size:13px;">Hapus</button>
+        <button type="button" data-key="clear">Hapus</button>
         <button type="button" data-key="0">0</button>
-        <button type="button" data-key="back" style="font-size:16px;">⌫</button>
+        <button type="button" data-key="back">⌫</button>
       </div>
 
       <!-- Tombol Sidik Jari (otomatis muncul jika sudah ditambahkan di Profil) -->
@@ -234,7 +252,6 @@
       if (pinScreen) pinScreen.classList.add('hidden');
       if (appShell) appShell.classList.remove('hidden');
 
-      // Pindah otomatis ke halaman Dashboard utama
       const dashBtn = document.querySelector('#sidebar-nav [data-page="dashboard"], #bottom-nav [data-page="dashboard"]');
       if (dashBtn) dashBtn.click();
     }
@@ -329,7 +346,6 @@
         card.id = 'ian-bio-profile-card';
         card.className = 'bio-profile-card';
 
-        // Sisipkan tepat sebelum kartu "Ganti PIN Keamanan"
         const targetHeading = Array.from(content.querySelectorAll('h2, h3, h4, .card-title'))
           .find(el => /Ganti PIN Keamanan/i.test(el.textContent || ''));
         const pinCard = targetHeading ? targetHeading.closest('section, .card, div') : null;
