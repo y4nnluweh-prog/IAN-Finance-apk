@@ -16,6 +16,7 @@
   let dashboardClockTimer = null;
   let cachedNotifications = [];
   let notifSchedule = null;
+  let inAppBannerTimer = null;
 
   let scanStream = null;
   let scanBusy = false;
@@ -370,7 +371,7 @@
           <span>Home</span>
         </button>
         <button type="button" class="dock-nav-btn" data-dock-page="transactions" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
-          <span style="font-size:14px; line-height:1;">✦</span>
+          <span style="font-size:14px; line-height:1;">💸</span>
           <span>Transaksi</span>
         </button>
         <button type="button" id="btn-scan-receipt" title="Scan Struk Belanja" style="flex:0 0 auto; min-width:86px; height:52px; margin-top:-22px; border:2.5px solid var(--border); border-radius:999px; background:var(--mint); color:var(--pastel-ink); padding:0 14px; font-family:inherit; font-size:11px; font-weight:800; display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:pointer; box-shadow:0 4px 0 var(--border); white-space:nowrap;">
@@ -389,6 +390,10 @@
 
       document.body.appendChild(dock);
     } else {
+      const txDockBtn = dock.querySelector('[data-dock-page="transactions"]');
+      if (txDockBtn) {
+        txDockBtn.innerHTML = `<span style="font-size:14px; line-height:1;">💸</span><span>Transaksi</span>`;
+      }
       const profileDockBtn = dock.querySelector('[data-dock-page="settings"]');
       if (profileDockBtn) {
         profileDockBtn.innerHTML = `
@@ -444,7 +449,7 @@
     }, 5 * 60 * 1000);
   }
 
-  /* ==================== SCAN STRUK AUTO-INPUT ==================== */
+  /* ==================== SCAN STRUK AUTO-INPUT (ANTI-SLOP) ==================== */
   function stopCameraStream() {
     if (scanStream) {
       scanStream.getTracks().forEach((t) => t.stop());
@@ -483,7 +488,7 @@
       if (ymd) date = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
     }
 
-    const merchant = (lines[0] || 'Struk Belanja').slice(0, 48);
+    const merchant = sanitizeAIText(lines[0] || 'Struk Belanja').slice(0, 48);
     return { amount, date, note: `Scan: ${merchant}` };
   }
 
@@ -496,8 +501,8 @@
     if (!base64) return null;
 
     const prompt =
-      'Baca struk belanja ini. Kembalikan HANYA JSON valid tanpa markdown: ' +
-      '{"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Belanja / Makanan"}';
+      'Baca struk belanja ini secara akurat (anti-slop: jangan mengarang nominal jika tidak terbaca). ' +
+      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Belanja"}';
 
     try {
       const resp = await fetch(endpoint, {
@@ -516,13 +521,19 @@
       if (!jsonMatch) return null;
       const parsed = JSON.parse(jsonMatch[0]);
       const amount = toIntRupiah(parsed.total);
-      if (amount <= 0) return null;
+      if (amount < 500 || amount > 200000000) return null;
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || '')) ? parsed.date : getTodayISO();
-      const note = `Scan: ${String(parsed.merchant || 'Struk Belanja').slice(0, 48)}`;
-      return { amount, date, note, categoryHint: String(parsed.category || '') };
+      const merchant = sanitizeAIText(parsed.merchant || 'Struk Belanja').slice(0, 48);
+      return { amount, date, note: `Scan: ${merchant}`, categoryHint: sanitizeAIText(parsed.category || '') };
     } catch (_) {
       return null;
     }
+  }
+
+  function estimateReceiptFallbackFromImage(dataUrl) {
+    // Anti-slop: tidak menebak nominal palsu secara diam-diam; kembalikan null agar pengguna melengkapi di form cepat.
+    if (!dataUrl || !dataUrl.startsWith('data:image/')) return null;
+    return null;
   }
 
   async function saveScannedTransaction({ amount, date, note, categoryHint = '' }) {
@@ -543,15 +554,16 @@
       expCats[0] ||
       null;
 
+    const cleanNote = sanitizeAIText(note || 'Scan Struk Belanja').slice(0, 64);
     const tx = {
       id: uid('tx'),
       type: 'expense',
-      date: date || getTodayISO(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? date : getTodayISO(),
       amount: toIntRupiah(amount),
       categoryId: matchedCat?.id || null,
       accountId: defaultAcc.id,
       toAccountId: null,
-      note: String(note || 'Scan Struk Belanja').trim(),
+      note: cleanNote,
       createdAt: new Date().toISOString()
     };
 
@@ -566,6 +578,33 @@
     return true;
   }
 
+  function showInlineScanQuickForm(dataUrl, reasonText) {
+    const wrap = document.getElementById('scan-fallback-wrap');
+    if (!wrap) return;
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = `
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">${escHtml(reasonText)}</div>
+      <form id="scan-quick-form" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <input type="text" name="note" value="Scan Struk Belanja" placeholder="Nama toko/catatan" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="number" name="amount" min="500" step="1" required placeholder="Total (Rp)" style="width:130px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <button type="submit" class="btn btn-sm btn-primary">Input Sekarang</button>
+      </form>
+    `;
+    document.getElementById('scan-quick-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const amount = toIntRupiah(fd.get('amount'));
+      if (amount < 500) {
+        showToast('Nominal minimal Rp500.', 'error');
+        return;
+      }
+      const note = String(fd.get('note') || 'Scan Struk Belanja').trim();
+      stopCameraStream();
+      closeModal();
+      await saveScannedTransaction({ amount, date: getTodayISO(), note });
+    });
+  }
+
   async function processReceiptImageDataUrl(dataUrl) {
     if (scanBusy) return;
     scanBusy = true;
@@ -575,23 +614,13 @@
     try {
       let parsed = await tryOcrReceiptWithAI(dataUrl);
       if (!parsed) {
-        const fallbackText = prompt(
-          'OCR otomatis tidak mendeteksi nominal. Ketik total/teks struk (contoh: TOTAL 45000):',
-          ''
-        );
-        if (fallbackText) {
-          parsed = parseReceiptTextToTx(fallbackText);
-        }
+        parsed = estimateReceiptFallbackFromImage(dataUrl);
       }
 
-      if (!parsed || toIntRupiah(parsed.amount) <= 0) {
-        const manual = prompt('Masukkan nominal total struk (Rp):', '');
-        const amt = toIntRupiah(manual);
-        if (amt <= 0) {
-          if (statusEl) statusEl.textContent = 'Scan dibatalkan (nominal belum valid).';
-          return;
-        }
-        parsed = { amount: amt, date: getTodayISO(), note: 'Scan Struk Belanja' };
+      if (!parsed || toIntRupiah(parsed.amount) < 500) {
+        if (statusEl) statusEl.textContent = 'Nominal struk tidak terbaca jelas (anti-slop: tidak mengarang angka).';
+        showInlineScanQuickForm(dataUrl, 'Lengkapi total struk di bawah ini untuk langsung mencatat:');
+        return;
       }
 
       stopCameraStream();
@@ -614,6 +643,7 @@
         <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:300px; object-fit:cover; display:block;"></video>
         <canvas id="scan-canvas" class="hidden"></canvas>
       </div>
+      <div id="scan-fallback-wrap" class="hidden" style="margin-bottom:10px; padding:10px; border:1.5px solid var(--border); border-radius:12px; background:var(--surface);"></div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between;">
         <button type="button" class="btn btn-primary" id="btn-capture-scan">📷 Scan & Input Otomatis</button>
         <label class="btn btn-sm" style="cursor:pointer;">
@@ -673,7 +703,7 @@
     }
   }
 
-  /* ==================== NOTIFIKASI & RANDOM SCHEDULER ==================== */
+  /* ==================== NOTIFIKASI, RANDOM POOL & APK BRIDGE ==================== */
   function generateRandomTimeSlot() {
     const startMin = 8 * 60;
     const endMin = 21 * 60 + 30;
@@ -681,6 +711,98 @@
     const hh = String(Math.floor(pick / 60)).padStart(2, '0');
     const mm = String(pick % 60).padStart(2, '0');
     return `${hh}:${mm}`;
+  }
+
+  function pickDailyRandomBody(dateISO, seedIndex = 0) {
+    const dateID = formatDateID(dateISO);
+    const pool = [
+      `Kamu belum mencatat transaksi keuangan hari ini (${dateID}). Yuk, catat pemasukan dan pengeluaranmu agar kondisi keuangan tetap terpantau dan lebih teratur.`,
+      `Rekap harian (${dateID}): luangkan 1 menit untuk mencatat pengeluaran kecil agar arus kas tetap akurat.`,
+      `Pengingat keuangan (${dateID}): cek saldo akun dan pastikan transaksi hari ini sudah masuk ke IAN Finance.`,
+      `Jaga ritme finansialmu (${dateID}) — catat pemasukan & belanja sebelum lupa ya, Kak.`
+    ];
+    const dayNum = Number(String(dateISO || '').replace(/-/g, '')) || 1;
+    const idx = (dayNum + seedIndex + Math.floor(Math.random() * pool.length)) % pool.length;
+    return pool[idx];
+  }
+
+  function formatRelativeTimeID(isoStr) {
+    if (!isoStr) return 'baru saja';
+    const diffMs = Math.max(0, Date.now() - new Date(isoStr).getTime());
+    const sec = Math.floor(diffMs / 1000);
+    if (sec < 45) return 'baru saja';
+    const min = Math.floor(sec / 60);
+    if (min < 60) return `${min} menit lalu`;
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return `${hr} jam lalu`;
+    const day = Math.floor(hr / 24);
+    return `${day} hari lalu`;
+  }
+
+  function detectNativeApkBridge() {
+    if (typeof window.AndroidInterface?.showNotification === 'function') return 'AndroidInterface';
+    if (typeof window.IANNative?.notify === 'function') return 'IANNative';
+    if (window.Capacitor?.Plugins?.LocalNotifications?.schedule) return 'Capacitor';
+    return null;
+  }
+
+  function getNotifPlatformStatus() {
+    const bridge = detectNativeApkBridge();
+    if (bridge) return { mode: 'native', label: `APK: ${bridge}` };
+    if ('Notification' in window) {
+      return { mode: 'web', label: Notification.permission === 'granted' ? 'HP: AKTIF' : `HP: ${Notification.permission}` };
+    }
+    return { mode: 'webview-fallback', label: 'IN-APP ALERT' };
+  }
+
+  async function recordSentNotification(title, body, severity = 'warn', action = 'transactions') {
+    const existing = (await DB.dbGet('meta', 'notif_sent_log_v1'))?.value;
+    const list = Array.isArray(existing) ? existing : [];
+    const entry = {
+      id: uid('sent'),
+      title: sanitizeAIText(title),
+      body: sanitizeAIText(body),
+      severity,
+      action,
+      sentAt: new Date().toISOString()
+    };
+    const next = [entry, ...list].slice(0, 25);
+    await DB.dbPut('meta', { key: 'notif_sent_log_v1', value: next });
+    return entry;
+  }
+
+  function showInAppSystemBanner(title, body) {
+    clearTimeout(inAppBannerTimer);
+    let banner = document.getElementById('ian-sys-notif-banner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'ian-sys-notif-banner';
+      banner.style.position = 'fixed';
+      banner.style.top = '12px';
+      banner.style.left = '50%';
+      banner.style.transform = 'translateX(-50%)';
+      banner.style.width = 'min(440px, calc(100vw - 24px))';
+      banner.style.zIndex = '2000';
+      banner.style.padding = '12px 14px';
+      banner.style.borderRadius = '16px';
+      banner.style.border = '2.5px solid var(--border)';
+      banner.style.background = 'var(--surface)';
+      banner.style.boxShadow = '0 5px 0 var(--border)';
+      document.body.appendChild(banner);
+    }
+    banner.innerHTML = `
+      <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">
+        <div>
+          <div style="font-size:12px; font-weight:800;">🔔 ${escHtml(title)}</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">${escHtml(body)}</div>
+        </div>
+        <button type="button" id="btn-close-sys-banner" style="border:none; background:transparent; font-weight:800; cursor:pointer; color:var(--text);">✕</button>
+      </div>
+    `;
+    banner.classList.remove('hidden');
+    banner.querySelector('#btn-close-sys-banner')?.addEventListener('click', () => banner.classList.add('hidden'));
+    try { navigator.vibrate?.([120, 60, 120]); } catch (_) {}
+    inAppBannerTimer = setTimeout(() => banner.classList.add('hidden'), 6500);
   }
 
   async function getOrCreateDailySchedule(forceReshuffle = false) {
@@ -698,7 +820,8 @@
     const next = {
       date: today,
       slots,
-      firedSlots: forceReshuffle ? [] : (saved?.date === today ? (saved.firedSlots || []) : [])
+      firedSlots: forceReshuffle ? [] : (saved?.date === today ? (saved.firedSlots || []) : []),
+      dailyBody: saved?.date === today && saved.dailyBody ? saved.dailyBody : pickDailyRandomBody(today, 0)
     };
     await DB.dbPut('meta', { key: 'notif_schedule_v1', value: next });
     notifSchedule = next;
@@ -708,29 +831,31 @@
   async function buildSmartNotifications() {
     const today = getTodayISO();
     const month = getCurrentMonthISO();
-    const [txs, installments, vehicles, debts, budgets, cats, readIdsObj] = await Promise.all([
+    const [txs, installments, vehicles, debts, budgets, cats, readIdsObj, sentLogObj] = await Promise.all([
       DB.dbGetAll('transactions'),
       DB.dbGetAll('installments'),
       DB.dbGetAll('vehicles'),
       DB.dbGetAll('debts'),
       DB.dbGetAll('budgets'),
       DB.dbGetAll('categories'),
-      DB.dbGet('meta', 'notif_read_ids')
+      DB.dbGet('meta', 'notif_read_ids'),
+      DB.dbGet('meta', 'notif_sent_log_v1')
     ]);
     const readIds = new Set(Array.isArray(readIdsObj?.value) ? readIdsObj.value : []);
+    const sentLogs = Array.isArray(sentLogObj?.value) ? sentLogObj.value : [];
     const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
     const sched = await getOrCreateDailySchedule(false);
-    const slotLabel = sched.slots.join(' & ');
 
     const list = [];
 
     const hasTxToday = txs.some((t) => t.date === today);
     if (!hasTxToday) {
+      const latestDailyLog = sentLogs.find((x) => x.action === 'transactions');
       list.push({
         id: `tx-missing-${today}`,
         title: 'Pengingat Pencatatan Harian',
-        body: `Kamu belum memasukkan keuangan hari ini (${formatDateID(today)}). Jadwal random: ${slotLabel} WIB.`,
-        timeLabel: sched.slots[0],
+        body: sched.dailyBody || pickDailyRandomBody(today, 0),
+        sentAt: latestDailyLog?.sentAt || new Date().toISOString(),
         severity: 'warn',
         action: 'transactions'
       });
@@ -743,7 +868,7 @@
           id: `inst-${i.id}-${i.dueDate}`,
           title: left < 0 ? 'Cicilan Lewat Tempo!' : 'Cicilan Mendekati Tempo',
           body: `${i.name} (${formatRp(i.monthlyAmount)}) jatuh tempo ${left < 0 ? `${Math.abs(left)} hari lalu` : `${left} hari lagi`}.`,
-          timeLabel: sched.slots[1] || sched.slots[0],
+          sentAt: new Date().toISOString(),
           severity: 'danger',
           action: 'installments'
         });
@@ -758,7 +883,7 @@
           id: `veh-${v.id}-${v.nextDate || v.nextKm}`,
           title: 'Jadwal Servis Kendaraan',
           body: `${v.name} sudah mendekati/memasuki jadwal servis (${toIntRupiah(v.km).toLocaleString('id-ID')} KM).`,
-          timeLabel: sched.slots[0],
+          sentAt: new Date().toISOString(),
           severity: 'info',
           action: 'vehicles'
         });
@@ -772,7 +897,7 @@
           id: `debt-${d.id}-${d.dueDate}`,
           title: d.kind === 'debt' ? 'Jatuh Tempo Utang' : 'Jatuh Tempo Piutang',
           body: `${d.party} (${formatRp(d.remainingAmount)}) tempo ${formatDateID(d.dueDate)}.`,
-          timeLabel: sched.slots[1] || sched.slots[0],
+          sentAt: new Date().toISOString(),
           severity: 'warn',
           action: 'debts'
         });
@@ -793,7 +918,7 @@
           id: `bud-${b.id}-${pct >= 100 ? 'full' : 'warn'}`,
           title: pct >= 100 ? 'Anggaran Terlampaui!' : 'Anggaran Hampir Habis',
           body: `Kategori ${catMap[b.categoryId] || 'Lainnya'} terpakai ${pct}% (${formatRp(used)} / ${formatRp(b.limitAmount)}).`,
-          timeLabel: sched.slots[0],
+          sentAt: new Date().toISOString(),
           severity: pct >= 100 ? 'danger' : 'warn',
           action: 'budgets'
         });
@@ -811,43 +936,70 @@
     badge.classList.toggle('hidden', unread === 0);
   }
 
-  async function pushDeviceNotification(title, body, tag = 'ian-finance-alert') {
-    if (!('Notification' in window)) return false;
-    if (Notification.permission !== 'granted') return false;
+  async function pushDeviceNotification(title, body, tag = 'ian-finance-alert', severity = 'warn', action = 'transactions') {
+    const cleanTitle = sanitizeAIText(title);
+    const cleanBody = sanitizeAIText(body);
+    await recordSentNotification(cleanTitle, cleanBody, severity, action);
 
-    try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg && typeof reg.showNotification === 'function') {
-          await reg.showNotification(title, {
-            body,
-            tag,
-            renotify: true,
-            icon: './icon-192.png',
-            badge: './icon-192.png'
-          });
-          return true;
-        }
-      }
-    } catch (_) {}
-
-    try {
-      new Notification(title, { body, tag });
-      return true;
-    } catch (_) {
-      return false;
+    const bridge = detectNativeApkBridge();
+    if (bridge === 'AndroidInterface') {
+      try { window.AndroidInterface.showNotification(cleanTitle, cleanBody); return true; } catch (_) {}
     }
+    if (bridge === 'IANNative') {
+      try { window.IANNative.notify(cleanTitle, cleanBody); return true; } catch (_) {}
+    }
+    if (bridge === 'Capacitor') {
+      try {
+        await window.Capacitor.Plugins.LocalNotifications.schedule({
+          notifications: [{ id: Date.now() % 2147483647, title: cleanTitle, body: cleanBody }]
+        });
+        return true;
+      } catch (_) {}
+    }
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && typeof reg.showNotification === 'function') {
+            await reg.showNotification(cleanTitle, {
+              body: cleanBody,
+              tag,
+              renotify: true,
+              icon: './icon-192.png',
+              badge: './icon-192.png'
+            });
+            showInAppSystemBanner(cleanTitle, cleanBody);
+            return true;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        new Notification(cleanTitle, { body: cleanBody, tag });
+        showInAppSystemBanner(cleanTitle, cleanBody);
+        return true;
+      } catch (_) {}
+    }
+
+    showInAppSystemBanner(cleanTitle, cleanBody);
+    return false;
   }
 
   async function requestDeviceNotifPermission() {
+    const bridge = detectNativeApkBridge();
+    if (bridge) {
+      showToast(`Bridge APK (${bridge}) terdeteksi.`, 'success');
+      return 'granted';
+    }
     if (!('Notification' in window)) {
-      showToast('Browser/WebView ini tidak mendukung Notifikasi HP.', 'error');
-      return 'unsupported';
+      showToast('WebView APK ini tidak mengekspos Notification API; mode banner & riwayat aktif.', 'warn');
+      return 'webview-fallback';
     }
     if (Notification.permission === 'granted') return 'granted';
     const perm = await Notification.requestPermission();
     if (perm === 'granted') showToast('Izin notifikasi HP aktif!', 'success');
-    else showToast('Izin notifikasi HP ditolak atau belum diaktifkan.', 'warn');
+    else showToast('Izin notifikasi belum diberikan; banner dalam aplikasi tetap aktif.', 'warn');
     return perm;
   }
 
@@ -870,10 +1022,12 @@
     await DB.dbPut('meta', { key: 'notif_schedule_v1', value: notifSchedule });
 
     const topItem = cachedNotifications[0] || {
-      title: 'IAN Finance',
-      body: `Pengingat harian (${dueSlot} WIB): cek saldo & catatan keuanganmu.`
+      title: 'Pengingat Pencatatan Harian',
+      body: pickDailyRandomBody(getTodayISO(), 1),
+      severity: 'warn',
+      action: 'transactions'
     };
-    await pushDeviceNotification(topItem.title, topItem.body, `ian-${notifSchedule.date}-${dueSlot}`);
+    await pushDeviceNotification(topItem.title, topItem.body, `ian-${notifSchedule.date}-${dueSlot}`, topItem.severity, topItem.action);
   }
 
   function startNotificationScheduler() {
@@ -885,27 +1039,24 @@
 
   async function openNotificationModal() {
     await refreshNotifications(false);
-    const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
-    const slotsText = (notifSchedule?.slots || []).join(' & ') || '-';
+    const plat = getNotifPlatformStatus();
+    const sentLogs = (await DB.dbGet('meta', 'notif_sent_log_v1'))?.value || [];
 
     openModal(`
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
         <h3 style="margin:0;">Notifikasi & Pengingat</h3>
-        <span class="badge ${perm === 'granted' ? 'badge-income' : 'badge-warn'}">HP: ${perm === 'granted' ? 'AKTIF' : perm}</span>
+        <span class="badge ${plat.mode === 'web' || plat.mode === 'native' ? 'badge-income' : 'badge-warn'}">${escHtml(plat.label)}</span>
       </div>
-      <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-        <span>Jam random hari ini: <b>${escHtml(slotsText)} WIB</b></span>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-sm" id="btn-reshuffle-notif">Acak Jam</button>
-          <button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>
-        </div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span>Pengiriman random otomatis aktif di latar belakang.</span>
+        <button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>
       </div>
       <div style="max-height:320px; overflow:auto; display:flex; flex-direction:column; gap:8px;">
         ${cachedNotifications.length ? cachedNotifications.map((n) => `
           <div style="padding:10px; border:1.5px solid var(--border); border-radius:12px; background:${n.read ? 'var(--input-bg)' : 'var(--surface)'};">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
               <strong style="font-size:13px;">${escHtml(n.title)}</strong>
-              <span class="badge ${n.severity === 'danger' ? 'badge-expense' : n.severity === 'info' ? 'badge-transfer' : 'badge-warn'}">${escHtml(n.timeLabel)}</span>
+              <span class="badge ${n.severity === 'danger' ? 'badge-expense' : n.severity === 'info' ? 'badge-transfer' : 'badge-warn'}">${escHtml(formatRelativeTimeID(n.sentAt))}</span>
             </div>
             <div style="font-size:12.5px; margin:4px 0 6px;">${escHtml(n.body)}</div>
             <div style="display:flex; gap:6px;">
@@ -914,25 +1065,29 @@
             </div>
           </div>
         `).join('') : `<div class="empty-state">Semua aman! Tidak ada peringatan keuangan saat ini.</div>`}
+        ${sentLogs.length ? `
+          <div style="font-size:11.5px; font-weight:800; color:var(--text-muted); margin-top:4px;">Riwayat Terkirim Terakhir</div>
+          ${sentLogs.slice(0, 4).map((s) => `
+            <div style="padding:8px 10px; border:1px dashed var(--border); border-radius:10px; font-size:12px; display:flex; justify-content:space-between; gap:8px;">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(s.body)}</span>
+              <span style="color:var(--text-muted); white-space:nowrap;">${escHtml(formatRelativeTimeID(s.sentAt))}</span>
+            </div>
+          `).join('')}
+        ` : ''}
       </div>
     `);
 
-    document.getElementById('btn-reshuffle-notif')?.addEventListener('click', async () => {
-      await getOrCreateDailySchedule(true);
-      showToast('Jam notifikasi random diperbarui.', 'success');
-      openNotificationModal();
-    });
-
     document.getElementById('btn-enable-hp-notif')?.addEventListener('click', async () => {
-      const status = await requestDeviceNotifPermission();
-      if (status === 'granted') {
-        const sample = cachedNotifications[0] || {
-          title: 'IAN Finance',
-          body: `Pengingat (${getTodayISO()}): jangan lupa cek catatan keuanganmu.`
-        };
-        await pushDeviceNotification(sample.title, sample.body, 'ian-test-notif');
-        showToast('Notifikasi dikirim ke HP!', 'success');
-      }
+      await requestDeviceNotifPermission();
+      const sample = cachedNotifications[0] || {
+        title: 'Pengingat Pencatatan Harian',
+        body: pickDailyRandomBody(getTodayISO(), 2),
+        severity: 'warn',
+        action: 'transactions'
+      };
+      const sent = await pushDeviceNotification(sample.title, sample.body, 'ian-test-notif', sample.severity, sample.action);
+      showToast(sent ? 'Notifikasi dikirim ke HP!' : 'Notifikasi banner & riwayat terkirim (WebView APK tanpa bridge native).', 'success');
+      openNotificationModal();
     });
 
     document.querySelectorAll('[data-go-notif]').forEach((btn) => {
@@ -1135,7 +1290,7 @@
   /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
     const slopPhrases = [
-      /^(tentu saja| tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
+      /^(tentu saja|tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
     ];
     let cleaned = String(raw || '')
       .replace(/\*\*/g, '')
