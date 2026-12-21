@@ -17,7 +17,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
-    /* Styling tambahan ringan untuk opsi sidik jari di layar PIN */
     .bio-divider {
       display: flex;
       align-items: center;
@@ -33,11 +32,11 @@
       content: "";
       flex: 1;
       height: 1.5px;
-      background: rgba(0, 0, 0, 0.12);
+      background: rgba(0, 0, 0, 0.14);
     }
     [data-theme="dark"] .bio-divider::before,
     [data-theme="dark"] .bio-divider::after {
-      background: rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.18);
     }
     .btn-bio-pin {
       width: 100%;
@@ -45,7 +44,7 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 10px 14px;
+      padding: 11px 14px;
       font-size: 13.5px;
       font-weight: 800;
       border-radius: 12px;
@@ -60,9 +59,27 @@
       transform: translate(2px, 2px);
       box-shadow: none;
     }
-    .hidden {
-      display: none !important;
+    .bio-profile-card {
+      background: var(--surface, #FFFFFF);
+      border: 2.5px solid #292929;
+      border-radius: 16px;
+      box-shadow: 4px 4px 0 #292929;
+      padding: 14px;
+      margin: 14px 0;
     }
+    .bio-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 999px;
+      border: 2px solid #292929;
+      color: #292929;
+    }
+    .bio-badge.on { background: #C8E6C9; }
+    .bio-badge.off { background: #FFF0B3; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -78,7 +95,7 @@
         </div>
       </div>
       <h2 id="pin-title" style="margin:6px 0 4px; font-size:17px;">Masukkan PIN</h2>
-      <p id="pin-subtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">6 digit keamanan lokal perangkat</p>
+      <p id="pin-subtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">Masukkan 6 digit PIN untuk membuka IAN Finance</p>
 
       <div class="pin-dots" id="pin-dots">
         <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
@@ -96,7 +113,7 @@
         <button type="button" data-key="back" style="font-size:16px;">⌫</button>
       </div>
 
-      <!-- Opsi Masuk dengan Sidik Jari (otomatis tampil jika diaktifkan di Profil & perangkat mendukung) -->
+      <!-- Tombol Sidik Jari (otomatis muncul jika sudah ditambahkan di Profil) -->
       <div id="pin-bio-wrap" class="hidden">
         <div class="bio-divider">ATAU</div>
         <button type="button" id="btn-bio-login" class="btn-bio-pin">
@@ -174,5 +191,197 @@
   <script src="./ai.js"></script>
   <script src="./pdf.js"></script>
   <script src="./app.js"></script>
+
+  <!-- PLUG-IN MANDIRI SIDIK JARI (WEBAUTHN) UNTUK PROFIL & LAYAR PIN -->
+  <script>
+  (function () {
+    'use strict';
+    const BIO_KEY = 'ian_bio_cred_id';
+
+    const bufToB64 = (buf) =>
+      btoa(String.fromCharCode(...new Uint8Array(buf)))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    const b64ToBuf = (b64) => {
+      const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    };
+
+    async function isBioSupported() {
+      if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) return false;
+      try {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      } catch {
+        return false;
+      }
+    }
+
+    async function refreshPinBioButton() {
+      const wrap = document.getElementById('pin-bio-wrap');
+      if (!wrap) return;
+      const supported = await isBioSupported();
+      const hasCred = !!localStorage.getItem(BIO_KEY);
+      wrap.classList.toggle('hidden', !(supported && hasCred));
+    }
+
+    function unlockToDashboard() {
+      const pinScreen = document.getElementById('pin-screen');
+      const appShell = document.getElementById('app');
+      const pinErr = document.getElementById('pin-error');
+      if (pinErr) pinErr.textContent = '';
+      if (pinScreen) pinScreen.classList.add('hidden');
+      if (appShell) appShell.classList.remove('hidden');
+
+      // Pindah otomatis ke halaman Dashboard utama
+      const dashBtn = document.querySelector('#sidebar-nav [data-page="dashboard"], #bottom-nav [data-page="dashboard"]');
+      if (dashBtn) dashBtn.click();
+    }
+
+    async function loginWithBio() {
+      const errEl = document.getElementById('pin-error');
+      if (errEl) errEl.textContent = '';
+      const credId = localStorage.getItem(BIO_KEY);
+      if (!credId) {
+        if (errEl) errEl.textContent = 'Sidik jari belum ditambahkan di Profil.';
+        return;
+      }
+      try {
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            allowCredentials: [{ id: b64ToBuf(credId), type: 'public-key', transports: ['internal'] }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+        if (assertion) unlockToDashboard();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err && err.name === 'NotAllowedError'
+            ? 'Scan sidik jari dibatalkan.'
+            : 'Gagal verifikasi sidik jari. Gunakan PIN.';
+        }
+      }
+    }
+
+    async function registerBio(statusEl) {
+      const supported = await isBioSupported();
+      if (!supported) {
+        if (statusEl) statusEl.textContent = 'Perangkat/browser ini tidak mendukung sidik jari (wajib HTTPS & sensor aktif).';
+        return;
+      }
+      try {
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            rp: { name: 'IAN Finance', id: location.hostname || 'localhost' },
+            user: {
+              id: crypto.getRandomValues(new Uint8Array(16)),
+              name: 'ian-finance-user',
+              displayName: 'Pengguna IAN Finance'
+            },
+            pubKeyCredParams: [
+              { alg: -7, type: 'public-key' },
+              { alg: -257, type: 'public-key' }
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required',
+              residentKey: 'preferred'
+            },
+            timeout: 60000
+          }
+        });
+        if (cred && cred.rawId) {
+          localStorage.setItem(BIO_KEY, bufToB64(cred.rawId));
+          await refreshPinBioButton();
+          renderBioProfileCard();
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = err && err.name === 'NotAllowedError'
+            ? 'Pendaftaran sidik jari dibatalkan.'
+            : 'Gagal menambahkan sidik jari: ' + (err?.message || 'tidak didukung.');
+        }
+      }
+    }
+
+    async function removeBio() {
+      localStorage.removeItem(BIO_KEY);
+      await refreshPinBioButton();
+      renderBioProfileCard();
+    }
+
+    async function renderBioProfileCard() {
+      const content = document.getElementById('page-content');
+      if (!content) return;
+      const hasPinSection = /Ganti PIN Keamanan/i.test(content.textContent || '');
+      if (!hasPinSection) return;
+
+      let card = document.getElementById('ian-bio-profile-card');
+      const supported = await isBioSupported();
+      const active = !!localStorage.getItem(BIO_KEY);
+
+      if (!card) {
+        card = document.createElement('section');
+        card.id = 'ian-bio-profile-card';
+        card.className = 'bio-profile-card';
+
+        // Sisipkan tepat sebelum kartu "Ganti PIN Keamanan"
+        const targetHeading = Array.from(content.querySelectorAll('h2, h3, h4, .card-title'))
+          .find(el => /Ganti PIN Keamanan/i.test(el.textContent || ''));
+        const pinCard = targetHeading ? targetHeading.closest('section, .card, div') : null;
+        if (pinCard && pinCard.parentElement) {
+          pinCard.parentElement.insertBefore(card, pinCard);
+        } else {
+          content.appendChild(card);
+        }
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <h3 style="margin:0;font-size:15.5px;font-weight:800;">👆 Keamanan Sidik Jari</h3>
+          <span class="bio-badge ${active ? 'on' : 'off'}">${active ? 'Aktif' : 'Belum Aktif'}</span>
+        </div>
+        <p id="ian-bio-status" style="margin:0 0 10px;font-size:12.5px;color:var(--text-muted,#666);">
+          ${!supported
+            ? 'Perangkat/browser ini belum mendukung login sidik jari (pastikan dibuka lewat HTTPS di HP/laptop dengan sensor sidik jari).'
+            : active
+              ? 'Sidik jari aktif. Tombol Masuk dengan Sidik Jari otomatis tampil di halaman Masukkan PIN.'
+              : 'Tambahkan sidik jari agar bisa langsung masuk ke Dashboard dari halaman PIN.'}
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${active
+            ? '<button type="button" id="btn-bio-remove" class="btn btn-sm" style="background:#F08080;color:#292929;border:2px solid #292929;font-weight:800;">Hapus Sidik Jari</button>'
+            : `<button type="button" id="btn-bio-add" class="btn btn-bio-pin" ${supported ? '' : 'disabled style="opacity:.6;cursor:not-allowed;"'}>👆 Tambah Sidik Jari</button>`}
+        </div>
+      `;
+
+      const statusEl = document.getElementById('ian-bio-status');
+      const addBtn = document.getElementById('btn-bio-add');
+      const remBtn = document.getElementById('btn-bio-remove');
+      if (addBtn) addBtn.onclick = () => registerBio(statusEl);
+      if (remBtn) remBtn.onclick = () => removeBio();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const loginBtn = document.getElementById('btn-bio-login');
+      if (loginBtn) loginBtn.addEventListener('click', loginWithBio);
+
+      const lockBtn = document.getElementById('btn-lock-now');
+      if (lockBtn) lockBtn.addEventListener('click', () => setTimeout(refreshPinBioButton, 80));
+
+      refreshPinBioButton();
+
+      const content = document.getElementById('page-content');
+      if (content) {
+        const obs = new MutationObserver(() => { renderBioProfileCard(); });
+        obs.observe(content, { childList: true });
+      }
+    });
+  })();
+  </script>
 </body>
 </html>
