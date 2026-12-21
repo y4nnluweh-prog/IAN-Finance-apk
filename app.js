@@ -19,6 +19,7 @@
   let notifSchedule = null;
   let inAppBannerTimer = null;
   let tesseractPromise = null;
+  let dockResizeBound = false;
 
   let scanStream = null;
   let scanBusy = false;
@@ -79,9 +80,6 @@
       .btn:active, .dock-nav-btn:active {
         transform: translateY(2px) scale(0.97) !important;
       }
-      #btn-scan-receipt:active {
-        transform: translateY(1px) scale(0.94) !important;
-      }
       #ian-sys-notif-banner:not(.hidden) {
         animation: ianBannerIn 300ms var(--ian-spring) both;
       }
@@ -113,6 +111,268 @@
     el.classList.remove('ian-page-enter');
     void el.offsetWidth;
     el.classList.add('ian-page-enter');
+  }
+
+  /* ==================== DRAGGABLE BOTTOM NAV (ANTI-SLOP: UI ONLY) ==================== */
+  function injectDraggableDockStyles() {
+    if (document.getElementById('ian-drag-dock-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ian-drag-dock-style';
+    style.textContent = `
+      #ian-scan-dock {
+        position: fixed;
+        left: 50%;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-50%);
+        width: min(460px, calc(100vw - 20px));
+        z-index: 940;
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 8px;
+        border-radius: 22px;
+        border: 2.5px solid var(--border);
+        background: var(--surface);
+        box-shadow: 0 4px 0 var(--border);
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+      }
+      .ian-dock-track {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        gap: 4px;
+      }
+      /* Ruang pemisah / notch khusus di tengah untuk tombol Scan Struk */
+      .ian-dock-notch {
+        flex: 0 0 92px;
+        width: 92px;
+        height: 44px;
+        pointer-events: none;
+        position: relative;
+        z-index: 1;
+      }
+      /* Indikator aktif geser (z-index: 2, meluncur mulus di belakang Scan Struk) */
+      #ian-dock-indicator {
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 100%;
+        border-radius: 14px;
+        border: 2px solid var(--border);
+        background: var(--lavender);
+        box-shadow: 0 2.5px 0 var(--border);
+        z-index: 2;
+        pointer-events: none;
+        will-change: transform, width;
+        transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #ian-dock-indicator.is-dragging {
+        transition: none !important;
+        filter: brightness(0.98);
+      }
+      /* Tombol navigasi (z-index: 3, di atas indikator) */
+      #ian-scan-dock .dock-nav-btn {
+        position: relative;
+        z-index: 3;
+        flex: 1;
+        min-width: 0;
+        border: none;
+        border-radius: 14px;
+        background: transparent !important;
+        box-shadow: none !important;
+        color: var(--text);
+        padding: 6px 2px;
+        font-family: inherit;
+        font-size: 10.5px;
+        font-weight: 700;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        cursor: pointer;
+        transition: color 180ms ease, transform 160ms ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #ian-scan-dock .dock-nav-btn.is-active {
+        color: var(--pastel-ink);
+        font-weight: 800;
+      }
+      /* Tombol aksi utama Scan Struk (z-index: 5, mengambang tetap di tengah) */
+      #btn-scan-receipt {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, calc(-50% - 10px));
+        z-index: 5;
+        min-width: 88px;
+        height: 52px;
+        border: 2.5px solid var(--border);
+        border-radius: 999px;
+        background: var(--mint);
+        color: var(--pastel-ink);
+        padding: 0 14px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 800;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        cursor: pointer;
+        box-shadow: 0 4px 0 var(--border);
+        white-space: nowrap;
+        pointer-events: auto;
+        transition: transform 180ms cubic-bezier(0.34, 1.36, 0.64, 1);
+      }
+      #btn-scan-receipt:active {
+        transform: translate(-50%, calc(-50% - 8px)) scale(0.95);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #ian-dock-indicator {
+          transition: none !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function getDockNavButtons() {
+    return [...document.querySelectorAll('#ian-scan-dock .dock-nav-btn[data-dock-page]')];
+  }
+
+  function moveDockIndicatorToButton(btn, instant = false) {
+    const track = document.querySelector('#ian-scan-dock .ian-dock-track');
+    const indicator = document.getElementById('ian-dock-indicator');
+    if (!track || !indicator || !btn) return;
+
+    const trackRect = track.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    if (!trackRect.width || !btnRect.width) return;
+
+    const offsetX = btnRect.left - trackRect.left;
+    if (instant) indicator.classList.add('is-dragging');
+    indicator.style.width = `${btnRect.width}px`;
+    indicator.style.transform = `translateX(${offsetX}px)`;
+    if (instant) {
+      void indicator.offsetWidth;
+      indicator.classList.remove('is-dragging');
+    }
+  }
+
+  function findNearestDockButton(centerX) {
+    const btns = getDockNavButtons();
+    let nearest = btns[0] || null;
+    let minDist = Infinity;
+    btns.forEach((btn) => {
+      const r = btn.getBoundingClientRect();
+      const btnCenter = r.left + r.width / 2;
+      const dist = Math.abs(centerX - btnCenter);
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = btn;
+      }
+    });
+    return nearest;
+  }
+
+  function initDraggableDock(dock) {
+    const track = dock.querySelector('.ian-dock-track');
+    const indicator = dock.querySelector('#ian-dock-indicator');
+    if (!track || !indicator || dock.dataset.dragBound === '1') return;
+    dock.dataset.dragBound = '1';
+
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let pointerId = null;
+    let dragOffsetX = 0;
+
+    const syncActiveHighlight = (targetBtn) => {
+      getDockNavButtons().forEach((b) => b.classList.toggle('is-active', b === targetBtn));
+    };
+
+    track.addEventListener('pointerdown', (e) => {
+      // Anti-slop guard: Scan Struk bukan bagian dari navigasi geser
+      if (e.target.closest('#btn-scan-receipt')) return;
+
+      const btn = e.target.closest('.dock-nav-btn[data-dock-page]');
+      if (!btn) return;
+
+      dragging = true;
+      moved = false;
+      pointerId = e.pointerId;
+      startX = e.clientX;
+
+      const trackRect = track.getBoundingClientRect();
+      const indRect = indicator.getBoundingClientRect();
+      dragOffsetX = e.clientX - indRect.left;
+      if (dragOffsetX < 0 || dragOffsetX > indRect.width) {
+        dragOffsetX = indRect.width / 2;
+      }
+
+      indicator.classList.add('is-dragging');
+      try { track.setPointerCapture(pointerId); } catch (_) {}
+
+      const maxScroll = Math.max(0, trackRect.width - indRect.width);
+      const nextX = Math.max(0, Math.min(maxScroll, e.clientX - trackRect.left - dragOffsetX));
+      indicator.style.transform = `translateX(${nextX}px)`;
+    });
+
+    track.addEventListener('pointermove', (e) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      if (Math.abs(e.clientX - startX) > 4) moved = true;
+
+      const trackRect = track.getBoundingClientRect();
+      const indRect = indicator.getBoundingClientRect();
+      const maxScroll = Math.max(0, trackRect.width - indRect.width);
+      const nextX = Math.max(0, Math.min(maxScroll, e.clientX - trackRect.left - dragOffsetX));
+
+      indicator.style.transform = `translateX(${nextX}px)`;
+
+      const indicatorCenterX = trackRect.left + nextX + indRect.width / 2;
+      const nearest = findNearestDockButton(indicatorCenterX);
+      if (nearest) syncActiveHighlight(nearest);
+    });
+
+    const endDrag = (e) => {
+      if (!dragging || (pointerId !== null && e.pointerId !== pointerId)) return;
+      dragging = false;
+      indicator.classList.remove('is-dragging');
+      try { track.releasePointerCapture(pointerId); } catch (_) {}
+
+      const indRect = indicator.getBoundingClientRect();
+      const indCenter = indRect.left + indRect.width / 2;
+      const targetBtn = moved
+        ? findNearestDockButton(indCenter)
+        : (e.target.closest('.dock-nav-btn[data-dock-page]') || findNearestDockButton(indCenter));
+
+      if (targetBtn) {
+        syncActiveHighlight(targetBtn);
+        moveDockIndicatorToButton(targetBtn, false);
+        const targetPage = targetBtn.dataset.dockPage;
+        if (targetPage && targetPage !== currentPage) {
+          navigate(targetPage);
+        }
+      }
+      pointerId = null;
+    };
+
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+
+    if (!dockResizeBound) {
+      dockResizeBound = true;
+      window.addEventListener('resize', () => {
+        const activeBtn = dock.querySelector(`.dock-nav-btn[data-dock-page="${currentPage}"]`) || getDockNavButtons()[0];
+        if (activeBtn) moveDockIndicatorToButton(activeBtn, true);
+      });
+    }
   }
 
   /* ==================== INIT & THEME ==================== */
@@ -430,8 +690,10 @@
     }
   }
 
-  /* ==================== BOTTOM CENTER FAB (SCAN STRUK) ==================== */
+  /* ==================== BOTTOM CENTER FAB (CONTINUOUS DRAGGABLE) ==================== */
   async function ensureBottomCenterScanButton() {
+    injectDraggableDockStyles();
+
     const pageContent = document.getElementById('page-content');
     if (pageContent) pageContent.style.paddingBottom = '98px';
 
@@ -443,51 +705,40 @@
       dock = document.createElement('nav');
       dock.id = 'ian-scan-dock';
       dock.setAttribute('aria-label', 'Navigasi Cepat & Scan Struk');
-      dock.style.position = 'fixed';
-      dock.style.left = '50%';
-      dock.style.bottom = 'calc(10px + env(safe-area-inset-bottom, 0px))';
-      dock.style.transform = 'translateX(-50%)';
-      dock.style.width = 'min(460px, calc(100vw - 20px))';
-      dock.style.zIndex = '940';
-      dock.style.display = 'none';
-      dock.style.alignItems = 'center';
-      dock.style.justifyContent = 'space-between';
-      dock.style.gap = '6px';
-      dock.style.padding = '7px 10px';
-      dock.style.borderRadius = '22px';
-      dock.style.border = '2.5px solid var(--border)';
-      dock.style.background = 'var(--surface)';
-      dock.style.boxShadow = '0 4px 0 var(--border)';
-
       dock.innerHTML = `
-        <button type="button" class="dock-nav-btn" data-dock-page="dashboard" style="flex:1; min-width:0; border:2px solid var(--border); border-radius:14px; background:var(--lavender); color:var(--pastel-ink); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:800; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; box-shadow:0 2px 0 var(--border);">
-          <span style="font-size:14px; line-height:1;">🏠</span>
-          <span>Home</span>
-        </button>
-        <button type="button" class="dock-nav-btn" data-dock-page="transactions" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
-          <span style="font-size:14px; line-height:1;">💸</span>
-          <span>Transaksi</span>
-        </button>
-        <button type="button" id="btn-scan-receipt" title="Scan Struk Belanja" style="flex:0 0 auto; min-width:86px; height:52px; margin-top:-22px; border:2.5px solid var(--border); border-radius:999px; background:var(--mint); color:var(--pastel-ink); padding:0 14px; font-family:inherit; font-size:11px; font-weight:800; display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; cursor:pointer; box-shadow:0 4px 0 var(--border); white-space:nowrap;">
-          <span style="font-size:16px; line-height:1;">📷</span>
-          <span>Scan Struk</span>
-        </button>
-        <button type="button" class="dock-nav-btn" data-dock-page="reports" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
-          <span style="font-size:14px; line-height:1;">📄</span>
-          <span>Laporan</span>
-        </button>
-        <button type="button" class="dock-nav-btn" data-dock-page="settings" style="flex:1; min-width:0; border:2px solid transparent; border-radius:14px; background:transparent; color:var(--text); padding:6px 4px; font-family:inherit; font-size:10.5px; font-weight:700; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer;">
-          <span class="dock-profile-avatar" style="display:inline-flex; align-items:center; justify-content:center;">${dockAvatar}</span>
-          <span>Profil</span>
-        </button>
-      `;
+        <div class="ian-dock-track">
+          <div id="ian-dock-indicator" aria-hidden="true"></div>
 
+          <button type="button" class="dock-nav-btn" data-dock-page="dashboard">
+            <span style="font-size:14px; line-height:1;">🏠</span>
+            <span>Home</span>
+          </button>
+
+          <button type="button" class="dock-nav-btn" data-dock-page="transactions">
+            <span style="font-size:14px; line-height:1;">💸</span>
+            <span>Transaksi</span>
+          </button>
+
+          <div class="ian-dock-notch" aria-hidden="true"></div>
+
+          <button type="button" class="dock-nav-btn" data-dock-page="reports">
+            <span style="font-size:14px; line-height:1;">📄</span>
+            <span>Laporan</span>
+          </button>
+
+          <button type="button" class="dock-nav-btn" data-dock-page="settings">
+            <span class="dock-profile-avatar" style="display:inline-flex; align-items:center; justify-content:center;">${dockAvatar}</span>
+            <span>Profil</span>
+          </button>
+
+          <button type="button" id="btn-scan-receipt" title="Scan Struk Belanja">
+            <span style="font-size:16px; line-height:1;">📷</span>
+            <span>Scan Struk</span>
+          </button>
+        </div>
+      `;
       document.body.appendChild(dock);
     } else {
-      const txDockBtn = dock.querySelector('[data-dock-page="transactions"]');
-      if (txDockBtn) {
-        txDockBtn.innerHTML = `<span style="font-size:14px; line-height:1;">💸</span><span>Transaksi</span>`;
-      }
       const profileDockBtn = dock.querySelector('[data-dock-page="settings"]');
       if (profileDockBtn) {
         profileDockBtn.innerHTML = `
@@ -497,16 +748,18 @@
       }
     }
 
-    dock.querySelectorAll('[data-dock-page]').forEach((btn) => {
-      const active = btn.dataset.dockPage === currentPage;
-      btn.style.background = active ? 'var(--lavender)' : 'transparent';
-      btn.style.color = active ? 'var(--pastel-ink)' : 'var(--text)';
-      btn.style.borderColor = active ? 'var(--border)' : 'transparent';
-      btn.style.boxShadow = active ? '0 2px 0 var(--border)' : 'none';
-      btn.style.fontWeight = active ? '800' : '700';
+    initDraggableDock(dock);
+
+    const activeBtn = dock.querySelector(`.dock-nav-btn[data-dock-page="${currentPage}"]`) || dock.querySelector('.dock-nav-btn');
+    getDockNavButtons().forEach((btn) => {
+      btn.classList.toggle('is-active', btn === activeBtn);
     });
 
     syncScanDockVisibility();
+
+    requestAnimationFrame(() => {
+      if (activeBtn) moveDockIndicatorToButton(activeBtn, true);
+    });
   }
 
   function isDrawerCurrentlyOpen() {
@@ -1553,11 +1806,6 @@
       }
       if (e.target.closest('#btn-scan-receipt')) {
         openReceiptScannerModal();
-        return;
-      }
-      const dockBtn = e.target.closest('[data-dock-page]');
-      if (dockBtn?.dataset.dockPage) {
-        navigate(dockBtn.dataset.dockPage);
         return;
       }
       const sideProfileBtn = e.target.closest('#sidebar-profile-anchor button[data-page]');
