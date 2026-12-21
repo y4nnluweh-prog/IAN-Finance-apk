@@ -97,6 +97,77 @@
     }
     .bio-badge.on { background: #C8E6C9; }
     .bio-badge.off { background: #FFF0B3; }
+
+    /* Kartu Download Aplikasi (paling bawah halaman Profil) */
+    .app-download-card {
+      background: var(--surface, #FFFFFF);
+      border: 2.5px solid #292929;
+      border-radius: 16px;
+      box-shadow: 4px 4px 0 #292929;
+      padding: 14px;
+      margin: 14px 0 8px;
+      color: var(--text, #1e1b2e);
+    }
+    .app-download-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .app-download-title {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 800;
+    }
+    .app-download-desc {
+      margin: 0 0 12px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-muted, #666666);
+    }
+    .app-download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn-install-app,
+    .btn-download-apk {
+      flex: 1 1 135px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 2.5px solid #292929;
+      box-shadow: 2px 2px 0 #292929;
+      font-size: 13px;
+      font-weight: 800;
+      color: #292929;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-install-app { background: #C8E6C9; }
+    .btn-download-apk { background: #DCD4FF; }
+    .btn-install-app:active,
+    .btn-download-apk:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+    .btn-install-app:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .app-download-note {
+      margin: 10px 0 0;
+      font-size: 11px;
+      line-height: 1.4;
+      color: var(--text-muted, #666666);
+      font-weight: 600;
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -396,6 +467,125 @@
         const obs = new MutationObserver(() => { renderBioProfileCard(); });
         obs.observe(content, { childList: true });
       }
+    });
+  })();
+  </script>
+
+  <!-- PLUG-IN MANDIRI DOWNLOAD APLIKASI (STANDALONE PWA & ANDROID APK) DI BAWAH PROFIL -->
+  <script>
+  (function () {
+    'use strict';
+    let deferredInstallPrompt = null;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateDownloadCardState();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      updateDownloadCardState(true);
+    });
+
+    function isStandaloneMode() {
+      return (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+      );
+    }
+
+    function updateDownloadCardState(forceInstalled) {
+      const badge = document.getElementById('ian-dl-badge');
+      const btn = document.getElementById('ian-btn-install');
+      const note = document.getElementById('ian-dl-note');
+      if (!badge || !btn) return;
+
+      if (forceInstalled || isStandaloneMode()) {
+        badge.textContent = 'Terpasang';
+        badge.className = 'bio-badge on';
+        btn.textContent = 'Sudah Terpasang';
+        btn.disabled = true;
+        if (note) {
+          note.textContent = 'IAN Finance sudah berjalan dalam mode aplikasi standalone.';
+        }
+      } else if (deferredInstallPrompt) {
+        badge.textContent = 'Siap Dipasang';
+        badge.className = 'bio-badge on';
+      } else {
+        badge.textContent = 'Tersedia';
+        badge.className = 'bio-badge off';
+      }
+    }
+
+    function renderAppDownloadCard() {
+      const content = document.getElementById('page-content');
+      if (!content) return;
+      // Hanya tampil di halaman Profil (di bawah kartu Backup & Restore)
+      const isProfilePage = /Backup\s*&\s*Restore/i.test(content.textContent || '');
+      if (!isProfilePage) return;
+
+      if (document.getElementById('ian-app-download-card')) return;
+
+      const card = document.createElement('section');
+      card.id = 'ian-app-download-card';
+      card.className = 'app-download-card';
+      card.setAttribute('aria-label', 'Download Aplikasi IAN Finance');
+      card.innerHTML = `
+        <div class="app-download-head">
+          <h3 class="app-download-title">📲 Download Aplikasi</h3>
+          <span class="bio-badge off" id="ian-dl-badge">Tersedia</span>
+        </div>
+        <p class="app-download-desc">
+          Pasang IAN Finance sebagai aplikasi nyata (standalone tanpa address bar browser) atau unduh file Android APK langsung.
+        </p>
+        <div class="app-download-actions">
+          <button type="button" class="btn-install-app" id="ian-btn-install">
+            ⬇️ Install Aplikasi
+          </button>
+          <a
+            class="btn-download-apk"
+            href="https://github.com/y4nnluweh-prog/IAN-Finance-apk/releases/latest/download/IAN-Finance.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            🤖 Download APK (.apk)
+          </a>
+        </div>
+        <p class="app-download-note" id="ian-dl-note">
+          Jika tombol Install belum memicu pop-up otomatis, buka menu browser (⋮) lalu pilih "Install aplikasi" / "Tambahkan ke layar utama".
+        </p>
+      `;
+
+      content.appendChild(card);
+      updateDownloadCardState();
+
+      const installBtn = document.getElementById('ian-btn-install');
+      const noteEl = document.getElementById('ian-dl-note');
+      if (installBtn) {
+        installBtn.addEventListener('click', async () => {
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            const choice = await deferredInstallPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+              deferredInstallPrompt = null;
+              updateDownloadCardState(true);
+            }
+          } else if (noteEl) {
+            noteEl.textContent =
+              'Browser ini memerlukan pemasangan manual: buka menu (⋮) → "Install aplikasi" / "Tambahkan ke layar utama", atau tekan tombol Download APK (.apk).';
+          }
+        });
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const content = document.getElementById('page-content');
+      if (content) {
+        const obs = new MutationObserver(() => { renderAppDownloadCard(); });
+        obs.observe(content, { childList: true });
+      }
+      renderAppDownloadCard();
     });
   })();
   </script>
