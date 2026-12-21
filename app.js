@@ -158,13 +158,10 @@
       'border-bottom:2.5px solid #1e1b2e;padding:6px 12px;display:flex;align-items:center;' +
       'justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800;';
     bar.innerHTML =
-      '<span>DEMO MODE • Data contoh (Read-Only)</span>' +
-      '<button type="button" id="btn-exit-demo" style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;">Keluar</button>';
+      '<span>DEMO MODE</span>' +
+      '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
     document.body.prepend(bar);
     document.body.style.paddingTop = '36px';
-    document.getElementById('btn-exit-demo')?.addEventListener('click', () => {
-      window.top.location.href = window.location.origin + window.location.pathname;
-    });
   }
 
   /* ==================== SMOOTH NEO-BRUTALIST MOTION ==================== */
@@ -529,7 +526,6 @@
     bindGlobalEvents();
 
     if (IS_DEMO_MODE) {
-      // Langsung buka Dashboard Utama tanpa meminta PIN (data terisolasi & read-only)
       await unlockApp();
     } else {
       await initPinScreen();
@@ -1848,7 +1844,7 @@
 
   function lockApp() {
     if (IS_DEMO_MODE) {
-      blockDemoWrite('Mode Demo aktif. Gunakan tombol Keluar di atas untuk kembali ke mode normal.');
+      blockDemoWrite('Mode Demo aktif (Read-Only).');
       return;
     }
     stopCameraStream();
