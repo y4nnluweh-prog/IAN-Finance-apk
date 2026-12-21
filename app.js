@@ -29,8 +29,8 @@
   const DEFAULT_PROFILE = {
     name: 'Pengguna IAN Finance',
     email: '',
-    role: 'Pengelola Keuangan Pribadi',
-    bio: 'Fokus mencatat arus kas harian, tabungan, dan target finansial.',
+    role: '',
+    bio: '',
     avatarDataUrl: ''
   };
 
@@ -2973,6 +2973,7 @@
     ]);
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
     const initials = getProfileInitials(profile.name);
+    const roleEmailLine = [profile.role, profile.email].filter(Boolean).join(' • ');
 
     document.getElementById('page-content').innerHTML = `
       <div class="card card-lavender" style="margin-bottom:14px;">
@@ -2985,8 +2986,8 @@
           </div>
           <div style="flex:1; min-width:190px;">
             <div style="font-size:18px; font-weight:800; color:var(--pastel-ink);">${escHtml(profile.name)}</div>
-            <div style="font-size:12.5px; color:var(--pastel-ink); opacity:0.85;">${escHtml(profile.role || 'Pengelola Keuangan')} ${profile.email ? `• ${escHtml(profile.email)}` : ''}</div>
-            <div style="font-size:12px; color:var(--pastel-ink); margin:4px 0 8px;">${escHtml(profile.bio || '-')}</div>
+            ${roleEmailLine ? `<div style="font-size:12.5px; color:var(--pastel-ink); opacity:0.85;">${escHtml(roleEmailLine)}</div>` : ''}
+            ${profile.bio ? `<div style="font-size:12px; color:var(--pastel-ink); margin:4px 0 8px;">${escHtml(profile.bio)}</div>` : '<div style="margin:6px 0 8px;"></div>'}
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               <label class="btn btn-sm btn-primary" style="cursor:pointer;">
                 🖼️ Unggah Foto Profil
@@ -3007,8 +3008,8 @@
           <form id="profile-form" class="form-grid">
             <div class="field full"><label>Nama Lengkap / Panggilan</label><input name="name" required value="${escHtml(profile.name)}" placeholder="Nama Anda" /></div>
             <div class="field"><label>Email / Kontak</label><input name="email" value="${escHtml(profile.email)}" placeholder="nama@email.com" /></div>
-            <div class="field"><label>Status / Peran</label><input name="role" value="${escHtml(profile.role)}" placeholder="Mahasiswa / Karyawan / Freelancer" /></div>
-            <div class="field full"><label>Bio / Catatan Profil</label><input name="bio" value="${escHtml(profile.bio)}" placeholder="Tujuan keuangan Anda..." /></div>
+            <div class="field"><label>Status / Peran</label><input name="role" value="${escHtml(profile.role)}" placeholder="Contoh: Pelajar / Karyawan / Freelancer" /></div>
+            <div class="field full"><label>Bio / Catatan Profil</label><input name="bio" value="${escHtml(profile.bio)}" placeholder="Tulis catatan singkat atau target keuangan Anda..." /></div>
             <div class="field full"><button type="submit" class="btn btn-primary">Simpan Profil</button></div>
           </form>
         </div>
