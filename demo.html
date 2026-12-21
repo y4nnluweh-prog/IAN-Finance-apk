@@ -15,7 +15,7 @@
       --card-pink: #ffd6e0;
       --card-lavender: #e4dcff;
       --surface: #fffdf7;
-      --shadow: 5px 5px 0 var(--ink);
+      --shadow: 3px 3px 0 var(--ink);
       --border: 3px solid var(--ink);
       --frame-w: 360px;
       --frame-h: 740px;
@@ -252,7 +252,7 @@
       opacity: 0.28;
     }
 
-    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism (Interactive Accordion) */
+    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism (shadow lebih tipis) */
     .float-card {
       position: absolute;
       display: flex;
@@ -323,7 +323,7 @@
       z-index: 12;
       animation-play-state: paused !important;
       transform: translateY(-2px) scale(1.02) !important;
-      box-shadow: 6px 6px 0 var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
     }
 
     .float-card.is-open .float-detail-wrap {
@@ -332,10 +332,10 @@
       margin-top: 9px;
     }
 
-    /* Posisi sesuai tanda merah */
+    /* Posisi: Scan Struk Otomatis dinaikkan agar tidak menutupi kartu Reminder */
     .float-card.pos-rt {
       left: calc(100% + 18px);
-      top: 14%;
+      top: 12%;
       background: var(--card-lavender);
       animation:
         cardEnter 560ms var(--ease-smooth) 100ms backwards,
@@ -344,7 +344,7 @@
 
     .float-card.pos-lm {
       right: calc(100% + 18px);
-      top: 34%;
+      top: 12%;
       background: var(--card-mint);
       animation:
         cardEnter 560ms var(--ease-smooth) 180ms backwards,
@@ -362,7 +362,7 @@
 
     .float-card.pos-lb {
       right: calc(100% + 18px);
-      top: 67%;
+      top: 66%;
       background: var(--card-yellow);
       animation:
         cardEnter 560ms var(--ease-smooth) 340ms backwards,
@@ -372,12 +372,12 @@
     .float-card:hover:not(.is-open) {
       animation-play-state: paused;
       transform: translateY(-5px) rotate(-0.5deg) scale(1.02);
-      box-shadow: 7px 7px 0 var(--ink);
+      box-shadow: 4.5px 4.5px 0 var(--ink);
     }
 
     .float-card:active {
-      transform: translate(2px, 2px) scale(0.98) !important;
-      box-shadow: 2px 2px 0 var(--ink);
+      transform: translate(1.5px, 1.5px) scale(0.98) !important;
+      box-shadow: 1.5px 1.5px 0 var(--ink);
     }
 
     @keyframes cardEnter {
@@ -419,7 +419,7 @@
       place-items: center;
       font-size: 17px;
       flex-shrink: 0;
-      box-shadow: 2px 2px 0 var(--ink);
+      box-shadow: 1.5px 1.5px 0 var(--ink);
     }
 
     .float-label {
@@ -505,7 +505,7 @@
       }
     }
 
-    /* Layar HP: tetap melayang di samping kiri & kanan iPhone, terbuka turun ke bawah saat diklik */
+    /* Layar HP: Scan Struk dinaikkan ke tanda merah, shadow lebih tipis */
     @media (max-width: 720px) {
       :root {
         --frame-w: 224px;
@@ -574,8 +574,12 @@
         min-width: 76px;
         max-width: 118px;
         padding: 7px 6px;
-        border-width: 2.2px;
+        border-width: 2px;
         border-radius: 13px;
+        box-shadow: 2px 2px 0 var(--ink);
+      }
+
+      .float-card.is-open {
         box-shadow: 2.5px 2.5px 0 var(--ink);
       }
 
@@ -596,7 +600,7 @@
       }
 
       .float-card.pos-rt { top: 11%; }
-      .float-card.pos-lm { top: 34%; }
+      .float-card.pos-lm { top: 11%; }
       .float-card.pos-rb { top: 55%; }
       .float-card.pos-lb { top: 67%; }
 
@@ -604,9 +608,9 @@
         width: 26px;
         height: 26px;
         border-radius: 8px;
-        border-width: 2px;
+        border-width: 1.8px;
         font-size: 13px;
-        box-shadow: 1.5px 1.5px 0 var(--ink);
+        box-shadow: 1px 1px 0 var(--ink);
       }
 
       .float-label {
