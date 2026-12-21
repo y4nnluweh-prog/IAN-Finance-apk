@@ -133,6 +133,10 @@
 [data-theme="dark"] .toast-error,
 [data-theme="dark"] .toast-warning,
 [data-theme="dark"] .badge,
+[data-theme="dark"] .bio-badge,
+[data-theme="dark"] .btn-bio-pin,
+[data-theme="dark"] .btn-install-app,
+[data-theme="dark"] .btn-download-apk,
 [data-theme="night"] .card-mint,
 [data-theme="night"] .card-pink,
 [data-theme="night"] .card-yellow,
@@ -155,7 +159,11 @@
 [data-theme="night"] .toast-success,
 [data-theme="night"] .toast-error,
 [data-theme="night"] .toast-warning,
-[data-theme="night"] .badge {
+[data-theme="night"] .badge,
+[data-theme="night"] .bio-badge,
+[data-theme="night"] .btn-bio-pin,
+[data-theme="night"] .btn-install-app,
+[data-theme="night"] .btn-download-apk {
   color: var(--pastel-ink) !important;
 }
 
@@ -171,7 +179,8 @@ html, body {
 }
 
 /* Theme Transition (Smooth serempak) */
-body, .sidebar, .topbar, .card, .btn, .modal, .field input, .field select, .field textarea, .chat-box, .toast {
+body, .sidebar, .topbar, .card, .btn, .modal, .field input, .field select, .field textarea, .chat-box, .toast,
+.bio-profile-card, .app-download-card, .btn-bio-pin, .btn-install-app, .btn-download-apk {
   transition:
     background-color 0.25s ease,
     border-color 0.25s ease,
@@ -325,12 +334,12 @@ body, .sidebar, .topbar, .card, .btn, .modal, .field input, .field select, .fiel
   will-change: transform, box-shadow;
 }
 @media (hover: hover) {
-  .btn:hover, .nav-btn:hover {
+  .btn:hover, .nav-btn:hover, .btn-bio-pin:hover, .btn-install-app:hover, .btn-download-apk:hover {
     transform: translate3d(-1.5px, -1.5px, 0);
     box-shadow: 4px 4px 0px var(--border);
   }
 }
-.btn:active, .nav-btn:active, .keypad button:active {
+.btn:active, .nav-btn:active, .keypad button:active, .btn-bio-pin:active, .btn-install-app:active, .btn-download-apk:active {
   transform: translate3d(2px, 2px, 0) scale(0.95);
   box-shadow: 0px 0px 0px var(--border);
   transition-duration: 0.09s;
@@ -443,6 +452,135 @@ table.data-table th { background: var(--surface-alt); font-weight: 800; color: v
   border: 2.5px solid var(--border); border-radius: 14px;
   background: var(--surface-elevated); color: var(--text);
   box-shadow: var(--shadow-sm); cursor: pointer;
+}
+
+/* Plug-in Sidik Jari (Biometrik) */
+.bio-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  letter-spacing: 0.4px;
+}
+.bio-divider::before,
+.bio-divider::after {
+  content: "";
+  flex: 1;
+  height: 1.5px;
+  background: rgba(0, 0, 0, 0.14);
+}
+[data-theme="dark"] .bio-divider::before,
+[data-theme="dark"] .bio-divider::after,
+[data-theme="night"] .bio-divider::before,
+[data-theme="night"] .bio-divider::after {
+  background: rgba(255, 255, 255, 0.18);
+}
+.btn-bio-pin {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  font-size: 13.5px;
+  font-weight: 800;
+  border-radius: 12px;
+  border: 2.5px solid var(--border);
+  background: var(--lavender);
+  color: var(--pastel-ink);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+.bio-profile-card {
+  background: var(--surface);
+  color: var(--text);
+  border: 2.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px;
+  margin: 14px 0;
+}
+.bio-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  color: var(--pastel-ink);
+  white-space: nowrap;
+}
+.bio-badge.on { background: var(--mint); }
+.bio-badge.off { background: var(--yellow); }
+
+/* Kartu Download Aplikasi (paling bawah halaman Profil) */
+.app-download-card {
+  background: var(--surface);
+  color: var(--text);
+  border: 2.5px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px;
+  margin: 14px 0 8px;
+}
+.app-download-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.app-download-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--text);
+}
+.app-download-desc {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.app-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn-install-app,
+.btn-download-apk {
+  flex: 1 1 135px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 2.5px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--pastel-ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-install-app { background: var(--mint); }
+.btn-download-apk { background: var(--lavender); }
+.btn-install-app:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.app-download-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 /* AI Chat */
@@ -595,7 +733,8 @@ table.data-table th { background: var(--surface-alt); font-weight: 800; color: v
   .success-check-pop, .confetti-dot, .brand-logo {
     animation: none !important;
   }
-  body, .sidebar, .topbar, .card, .btn, .modal, .progress > span, .chat-box, .toast {
+  body, .sidebar, .topbar, .card, .btn, .modal, .progress > span, .chat-box, .toast,
+  .bio-profile-card, .app-download-card, .btn-bio-pin, .btn-install-app, .btn-download-apk {
     transition: none !important;
   }
 }
