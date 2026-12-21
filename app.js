@@ -5,9 +5,19 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
-  const IS_DEMO_MODE =
-    Boolean(SEC?.isDemoMode) ||
-    new URLSearchParams(window.location.search).get('demo') === '1';
+  function isStandaloneOrApkWebView() {
+    const mqStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    const iosStandalone = Boolean(window.navigator.standalone);
+    const ua = String(navigator.userAgent || '');
+    const isAndroidWebView =
+      /;\s*wv\)|Version\/[\d.]+.*Chrome\/.*Mobile Safari/i.test(ua) ||
+      Boolean(window.AndroidInterface || window.IANNative || window.WebViewBridge || window.Capacitor || window.cordova);
+    return Boolean(mqStandalone || iosStandalone || isAndroidWebView);
+  }
+
+  const IS_STANDALONE_APP = isStandaloneOrApkWebView();
+  const DEMO_PARAM = new URLSearchParams(window.location.search).get('demo') === '1';
+  const IS_DEMO_MODE = !IS_STANDALONE_APP && (Boolean(SEC?.isDemoMode) || DEMO_PARAM);
 
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
@@ -41,7 +51,6 @@
 
   /* ==================== ISOLATED PUBLIC DEMO DATA (READ-ONLY) ==================== */
   function createDemoStore() {
-    const today = getTodayISO();
     const month = getCurrentMonthISO();
     const prevDate = (daysAgo) => {
       const d = new Date();
@@ -152,7 +161,6 @@
   function mountDemoBanner() {
     if (!IS_DEMO_MODE || document.getElementById('ian-demo-banner')) return;
 
-    // Pastikan hamburger menu / drawer tampil penuh & tidak terpotong banner demo
     if (!document.getElementById('ian-demo-fix-style')) {
       const fixStyle = document.createElement('style');
       fixStyle.id = 'ian-demo-fix-style';
@@ -240,6 +248,9 @@
       .ian-scanning-pulse {
         animation: ianPulseSoft 0.85s ease-in-out infinite;
       }
+      .ian-hidden-standalone {
+        display: none !important;
+      }
       @media (prefers-reduced-motion: reduce) {
         #page-content.ian-page-enter,
         #page-content.ian-page-enter .card,
@@ -262,6 +273,42 @@
     el.classList.remove('ian-page-enter');
     void el.offsetWidth;
     el.classList.add('ian-page-enter');
+  }
+
+  /* ==================== STANDALONE / APK DOWNLOAD CARD GUARD ==================== */
+  function hideDownloadCardInStandalone() {
+    if (!IS_STANDALONE_APP) return;
+    const targets = document.querySelectorAll(
+      '[data-download-card], #download-card, .download-card, #install-app-card, .install-app-card'
+    );
+    targets.forEach((node) => node.classList.add('ian-hidden-standalone'));
+
+    document.querySelectorAll('.card, section, div').forEach((box) => {
+      if (box.id === 'page-content' || box.id === 'app') return;
+      const text = (box.textContent || '').trim();
+      if (/download\s*aplikasi/i.test(text) && /install\s*aplikasi|\.apk/i.test(text) && box.querySelectorAll('.card').length === 0) {
+        box.classList.add('ian-hidden-standalone');
+      }
+    });
+  }
+
+  /* ==================== DEDUPLICATE FINGERPRINT CARDS ==================== */
+  function deduplicateFingerprintCards() {
+    const pageContent = document.getElementById('page-content');
+    if (!pageContent) return;
+    const cards = [...pageContent.querySelectorAll('.card')];
+    const seenBio = new Set();
+    cards.forEach((card) => {
+      const txt = (card.textContent || '').toLowerCase();
+      if (txt.includes('keamanan sidik jari') || txt.includes('tambah sidik jari')) {
+        const key = txt.replace(/\s+/g, ' ').trim();
+        if (seenBio.has(key)) {
+          card.remove();
+        } else {
+          seenBio.add(key);
+        }
+      }
+    });
   }
 
   /* ==================== DRAGGABLE BOTTOM NAV ==================== */
@@ -523,6 +570,7 @@
   /* ==================== INIT & THEME ==================== */
   async function init() {
     injectSmoothMotionStyles();
+    hideDownloadCardInStandalone();
 
     if (!IS_DEMO_MODE) {
       await DB.openDB();
@@ -1941,7 +1989,24 @@
 
   /* ==================== GLOBAL EVENTS ==================== */
   function bindGlobalEvents() {
-    document.getElementById('pin-keypad').addEventListener('click', (e) => {
+    // Cegah link/tombol demo live ikut membuka demo di dalam aplikasi utama yang sedang terbuka
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href]');
+      if (!link) return;
+      const href = link.getAttribute('href') || '';
+      const isDemoHref = /[?&]demo=1\b/i.test(href);
+      if (isDemoHref && !IS_DEMO_MODE) {
+        const appVisible = !document.getElementById('app')?.classList.contains('hidden');
+        if (appVisible || IS_STANDALONE_APP) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.open(link.href, '_blank', 'noopener,noreferrer');
+          showToast('Demo Live dibuka di tab terpisah agar sesi aplikasi tidak terganggu.', 'info');
+        }
+      }
+    }, true);
+
+    document.getElementById('pin-keypad')?.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-key]');
       if (btn) handlePinKey(btn.dataset.key);
     });
@@ -2004,7 +2069,7 @@
       btn.addEventListener('click', closeDrawer);
     });
 
-    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+    document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
       if (e.target.id === 'modal-backdrop') {
         stopCameraStream();
         closeModal();
@@ -2027,7 +2092,7 @@
   /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
     const slopPhrases = [
-      /^(tentu saja|tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
+      /^(tentu saja|tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati|baik,|tentu siap)[,!:\s-]*/i
     ];
     let cleaned = String(raw || '')
       .replace(/\*\*/g, '')
@@ -2043,15 +2108,15 @@
     cleaned = cleaned.trim();
 
     if (!cleaned) {
-      return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
+      return 'Respons AI kosong. Coba ulangi dengan pertanyaan yang lebih spesifik.';
     }
 
     const lines = cleaned.split('\n');
     const deduped = [];
     let repeatCount = 0;
     for (const line of lines) {
-      const norm = line.trim();
-      if (deduped.length && deduped[deduped.length - 1].trim() === norm && norm.length > 0) {
+      const norm = line.trim().toLowerCase();
+      if (deduped.length && deduped[deduped.length - 1].trim().toLowerCase() === norm && norm.length > 0) {
         repeatCount += 1;
         if (repeatCount >= 1) continue;
       } else {
@@ -2167,6 +2232,7 @@
       case 'notification_detail': await renderNotificationDetailPage(); break;
       case 'settings': await renderSettings(); break;
     }
+    hideDownloadCardInStandalone();
     replayPageMotion();
   }
 
@@ -3485,6 +3551,9 @@
         </div>
       </div>
     `;
+
+    deduplicateFingerprintCards();
+    hideDownloadCardInStandalone();
 
     let pendingAvatar = profile.avatarDataUrl || '';
 
