@@ -3,31 +3,43 @@
   <h1>IAN Finance</h1>
   <p><strong>Personal Finance Management Application</strong></p>
   <p>
-    Aplikasi pencatatan dan pengelolaan keuangan pribadi berbasis web.<br />
-    Membantu pengguna mencatat transaksi, mengelola pemasukan dan pengeluaran, memantau kondisi keuangan, serta mendapatkan analisis keuangan dengan bantuan AI.
+    Aplikasi pencatatan dan pengelolaan keuangan pribadi berbasis digital.<br />
+    IAN Finance membantu pengguna mencatat transaksi, mengelola pemasukan dan pengeluaran, memantau kondisi keuangan, serta mendapatkan analisis keuangan dengan bantuan AI.
   </p>
   <p><em>Built with Playful Soft Neo-Brutalism UI and colorful pastel design.</em></p>
 </div>
 
 ---
 
+## 🌐 Live Preview
+
+<p align="center">
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/?demo=1">
+    <img src="https://img.shields.io/badge/🚀_LIVE_DEMO-OPEN_DASHBOARD-2EA44F?style=for-the-badge" alt="Live Demo">
+  </a>
+</p>
+
+<p align="center">
+  Explore the IAN Finance dashboard directly in your browser without creating an account or entering a PIN.
+</p>
+
 ## Fitur Utama
 
-- **Dashboard Keuangan** — Ringkasan kondisi keuangan dalam satu tampilan.
-- **Manajemen Transaksi** — Mencatat pemasukan dan pengeluaran.
-- **Statistik Keuangan** — Memantau arus kas dan perkembangan keuangan.
-- **Manajemen Tabungan** — Mengelola target dan total tabungan.
-- **Scan Struk** — Membantu proses pencatatan transaksi dari struk.
-- **AI Finance Assistant** — Bantuan AI untuk analisis dan wawasan keuangan.
-- **Laporan PDF** — Menghasilkan laporan keuangan.
-- **Pengingat Cicilan** — Membantu memantau jadwal pembayaran.
-- **Pengingat Servis Kendaraan** — Mencatat dan memantau jadwal perawatan kendaraan.
-- **Keamanan PIN** — Lapisan keamanan tambahan untuk aplikasi.
-- **Progressive Web App (PWA)** — Mendukung pengalaman penggunaan seperti aplikasi di browser.
+- 📊 **Dashboard Keuangan** — Ringkasan kondisi keuangan dalam satu tampilan.
+- 💵 **Manajemen Transaksi** — Mencatat pemasukan dan pengeluaran.
+- 📈 **Statistik Keuangan** — Memantau arus kas dan perkembangan keuangan.
+- 💰 **Manajemen Tabungan** — Mengelola target dan total tabungan.
+- 🧾 **Scan Struk** — Membantu proses pencatatan transaksi dari struk.
+- 🤖 **AI Finance Assistant** — Bantuan AI untuk analisis dan wawasan keuangan.
+- 📄 **Laporan PDF** — Menghasilkan laporan keuangan.
+- 🔔 **Pengingat Cicilan** — Membantu memantau jadwal pembayaran.
+- 🚗 **Pengingat Servis Kendaraan** — Mencatat dan memantau jadwal perawatan kendaraan.
+- 🔐 **Keamanan PIN** — Lapisan keamanan tambahan untuk aplikasi.
+- 📱 **Progressive Web App (PWA)** — Mendukung pengalaman penggunaan seperti aplikasi.
 
 ## Design System
 
-IAN Finance mengusung konsep **Playful Soft Neo-Brutalism + Kawaii UI** dengan karakteristik:
+**Playful Soft Neo-Brutalism + Kawaii UI**
 
 - Warna pastel yang colorful.
 - Border tebal dan tegas.
@@ -38,7 +50,7 @@ IAN Finance mengusung konsep **Playful Soft Neo-Brutalism + Kawaii UI** dengan k
 
 ## Teknologi
 
-| Technology | Purpose |
+| Teknologi | Kegunaan |
 | :--- | :--- |
 | HTML5 | Struktur aplikasi |
 | CSS3 | Tampilan dan desain |
@@ -49,8 +61,6 @@ IAN Finance mengusung konsep **Playful Soft Neo-Brutalism + Kawaii UI** dengan k
 | Google Gemini API | Pemrosesan AI |
 
 ## Struktur Proyek
-
-Berdasarkan file yang tersedia pada repository `IAN-Finance-apk`:
 
 ```text
 IAN-Finance-apk/
@@ -68,24 +78,24 @@ IAN-Finance-apk/
 └── README.md
 ```
 
-| File | Deskripsi |
+| File | Fungsi |
 | :--- | :--- |
-| `ai.js` | Integrasi dan logika interaksi dengan layanan AI |
-| `app.js` | Logika utama aplikasi dan interaksi antarmuka |
-| `db.js` | Pengelolaan penyimpanan data lokal menggunakan IndexedDB |
+| `ai.js` | Logika interaksi dengan layanan AI |
+| `app.js` | Logika utama aplikasi dan antarmuka |
+| `db.js` | Pengelolaan penyimpanan data lokal (IndexedDB) |
 | `index.html` | Halaman utama dan struktur dasar aplikasi |
-| `logo.webp` | Aset gambar logo aplikasi |
-| `manifest.json` | Konfigurasi web app manifest untuk dukungan PWA |
-| `security.js` | Logika keamanan aplikasi (PIN dan proteksi akses) |
-| `style.css` | Stylesheet tampilan dan tema antarmuka |
-| `sw.js` | Service Worker untuk caching dan dukungan PWA |
-| `utils.js` | Fungsi utilitas pendukung aplikasi |
+| `logo.webp` | Aset logo aplikasi |
+| `manifest.json` | Konfigurasi Web App Manifest (PWA) |
+| `security.js` | Sistem keamanan PIN dan proteksi akses |
+| `style.css` | Stylesheet tampilan dan tema aplikasi |
+| `sw.js` | Service Worker untuk caching dan PWA |
+| `utils.js` | Fungsi utilitas pendukung |
 | `worker.js` | Script Cloudflare Worker sebagai perantara permintaan AI |
 | `README.md` | Dokumentasi proyek |
 
 ## Menjalankan Aplikasi
 
-Proyek ini merupakan aplikasi web statis (HTML, CSS, dan JavaScript) tanpa `package.json` atau script `npm`. Jalankan secara lokal menggunakan langkah-langkah berikut:
+Proyek ini adalah aplikasi web statis tanpa `package.json` atau script `npm`. Jalankan secara lokal dengan langkah berikut:
 
 1. Clone repository
 
@@ -105,7 +115,7 @@ cd IAN-Finance-apk
 python -m http.server 8000
 ```
 
-4. Akses aplikasi melalui browser
+4. Buka aplikasi melalui browser
 
 ```text
 http://localhost:8000
@@ -113,22 +123,20 @@ http://localhost:8000
 
 > **Catatan:**
 > - Service Worker dan fitur PWA membutuhkan lingkungan yang mendukung **HTTPS** atau `localhost`.
-> - Static server lokal hanya menjalankan antarmuka dan penyimpanan lokal (IndexedDB). Fitur **AI Finance Assistant** memerlukan konfigurasi endpoint **Cloudflare Workers** dan **Google Gemini API Key** di sisi backend agar dapat berfungsi penuh.
+> - Static server lokal hanya menjalankan antarmuka dan penyimpanan lokal (IndexedDB). Fitur AI memerlukan konfigurasi backend **Cloudflare Workers** dan **Google Gemini API Key** agar dapat berfungsi penuh.
 
 ## Keamanan
 
-IAN Finance menerapkan beberapa langkah untuk menjaga keamanan dan privasi data pengguna:
-
 - **Sistem keamanan PIN** sebagai proteksi akses aplikasi.
-- **Penyimpanan data lokal menggunakan IndexedDB** sehingga data berada di perangkat pengguna.
+- **Penyimpanan data lokal menggunakan IndexedDB** sehingga data tetap tersimpan di perangkat pengguna.
 - **Pembatasan percobaan PIN** untuk mencegah tebakan berulang.
 - **Cloudflare Worker** sebagai perantara permintaan ke layanan AI.
 
-> **Peringatan:** Jangan menyimpan API Key secara langsung di kode frontend atau di dalam repository publik. Simpan API Key sebagai *secret/environment variable* pada sisi server atau Cloudflare Workers.
+> **Peringatan:** Jangan menyimpan API Key secara langsung di kode frontend atau repository publik.
 
 ## Platform
 
-IAN Finance dirancang sebagai aplikasi web/PWA yang responsif dan dapat diakses melalui:
+IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
 
 - Android
 - Smartphone
@@ -137,8 +145,6 @@ IAN Finance dirancang sebagai aplikasi web/PWA yang responsif dan dapat diakses 
 - Web Browser
 
 ## Pengembangan Selanjutnya
-
-Berikut daftar fitur dan peningkatan yang masih dalam tahap rencana (*roadmap*):
 
 - [ ] Login menggunakan Google.
 - [ ] Sinkronisasi data otomatis antarperangkat.
@@ -151,8 +157,8 @@ Berikut daftar fitur dan peningkatan yang masih dalam tahap rencana (*roadmap*):
 <div align="center">
   <p><strong>IAN Finance</strong></p>
   <p>
-    Developed by <a href="https://github.com/y4nnluweh-prog">@y4nnluweh-prog</a><br />
-    <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">GitHub Repository</a>
+    Developed by: <a href="https://github.com/y4nnluweh-prog">@y4nnluweh-prog</a><br />
+    GitHub Repository: <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">https://github.com/y4nnluweh-prog/IAN-Finance-apk</a>
   </p>
   <p>Made with ❤️ for better financial management.</p>
 </div>
