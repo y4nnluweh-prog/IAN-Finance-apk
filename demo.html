@@ -18,7 +18,7 @@
       --shadow: 3px 3px 0 var(--ink);
       --border: 3px solid var(--ink);
       --frame-w: 360px;
-      --frame-h: min(740px, calc(100dvh - 190px));
+      --frame-h: min(740px, calc(100dvh - 210px));
       --app-w: 400px;
       --scale: 0.82;
       --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
@@ -50,22 +50,22 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 14px;
-      padding: 14px 10px calc(14px + env(safe-area-inset-bottom, 0px));
+      gap: 18px;
+      padding: 18px 10px calc(16px + env(safe-area-inset-bottom, 0px));
     }
 
     .header {
       text-align: center;
       max-width: 640px;
       flex-shrink: 0;
-      padding: 0 8px;
+      padding: 0 12px;
     }
 
     .badge-top {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 13px;
+      padding: 5px 14px;
       border-radius: 999px;
       background: var(--card-yellow);
       border: 2.5px solid var(--ink);
@@ -74,22 +74,24 @@
       font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.04em;
-      margin-bottom: 8px;
+      margin-bottom: 12px;
     }
 
     .header h1 {
       font-size: 30px;
       font-weight: 900;
       letter-spacing: -0.02em;
-      line-height: 1.1;
-      margin-bottom: 6px;
+      line-height: 1.15;
+      margin-bottom: 10px;
     }
 
     .header p {
       color: #46415c;
       font-size: 13.5px;
-      line-height: 1.45;
+      line-height: 1.5;
       font-weight: 500;
+      max-width: 440px;
+      margin: 0 auto;
     }
 
     /* Stage iPhone + 4 Floating Cards melayang di samping kiri & kanan */
@@ -494,7 +496,7 @@
     @media (max-width: 920px) {
       :root {
         --frame-w: 310px;
-        --frame-h: min(620px, calc(100dvh - 180px));
+        --frame-h: min(620px, calc(100dvh - 196px));
         --scale: 0.70;
       }
 
@@ -514,33 +516,34 @@
       }
     }
 
-    /* Layar HP: pas 1 layar penuh (no scroll), tanpa ruang kosong di bawah */
+    /* Layar HP: jarak header lega & seimbang seperti gambar 1, pas 1 layar penuh tanpa ruang kosong */
     @media (max-width: 720px) {
       :root {
         --frame-w: 224px;
-        --frame-h: min(492px, calc(100dvh - 178px));
+        --frame-h: min(492px, calc(100dvh - 208px));
         --scale: 0.495;
       }
 
       body {
-        gap: 10px;
-        padding: 10px 6px calc(10px + env(safe-area-inset-bottom, 0px));
+        gap: 14px;
+        padding: 14px 6px calc(14px + env(safe-area-inset-bottom, 0px));
       }
 
       .badge-top {
-        font-size: 9.5px;
-        padding: 4px 11px;
-        margin-bottom: 5px;
+        font-size: 10px;
+        padding: 4.5px 12px;
+        margin-bottom: 10px;
       }
 
       .header h1 {
-        font-size: 24px;
-        margin-bottom: 4px;
+        font-size: 26px;
+        line-height: 1.15;
+        margin-bottom: 8px;
       }
 
       .header p {
-        font-size: 11.5px;
-        line-height: 1.35;
+        font-size: 12.5px;
+        line-height: 1.45;
       }
 
       .iphone-frame {
