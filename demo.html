@@ -21,6 +21,7 @@
       --frame-h: 740px;
       --app-w: 400px;
       --scale: 0.82; /* (360 - 24 - 8) / 400 */
+      --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
     }
 
     * {
@@ -242,7 +243,7 @@
       opacity: 0.28;
     }
 
-    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism */
+    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism + Motion */
     .float-layer {
       position: absolute;
       inset: 0;
@@ -259,42 +260,73 @@
       border-radius: 18px;
       border: var(--border);
       box-shadow: var(--shadow);
-      width: 242px;
+      width: 246px;
       pointer-events: auto;
-      animation: floatY 5.2s ease-in-out infinite;
+      cursor: default;
+      transition: transform 220ms var(--ease-spring), box-shadow 220ms ease;
+      animation:
+        cardPopIn 560ms var(--ease-spring) backwards,
+        floatY 5.2s ease-in-out infinite;
+    }
+
+    .float-card:hover {
+      transform: translate(-2px, -6px) rotate(-1deg) scale(1.02);
+      box-shadow: 7px 7px 0 var(--ink);
+    }
+
+    .float-card:active {
+      transform: translate(2px, 2px) scale(0.98);
+      box-shadow: 2px 2px 0 var(--ink);
     }
 
     .float-card.c1 {
       left: 14px;
       top: 110px;
       background: var(--card-mint);
-      animation-delay: 0s;
+      animation-delay: 80ms, 0s;
     }
 
     .float-card.c2 {
       left: 14px;
       bottom: 130px;
       background: var(--card-yellow);
-      animation-delay: -1.4s;
+      animation-delay: 180ms, -1.4s;
     }
 
     .float-card.c3 {
       right: 14px;
       top: 130px;
       background: var(--card-lavender);
-      animation-delay: -2.6s;
+      animation-delay: 280ms, -2.6s;
     }
 
     .float-card.c4 {
       right: 14px;
       bottom: 110px;
       background: var(--card-blue);
-      animation-delay: -3.8s;
+      animation-delay: 380ms, -3.8s;
+    }
+
+    @keyframes cardPopIn {
+      0% {
+        opacity: 0;
+        transform: translateY(18px) scale(0.92);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
     }
 
     @keyframes floatY {
       0%, 100% { transform: translateY(0px); }
       50% { transform: translateY(-7px); }
+    }
+
+    @keyframes iconWiggle {
+      0%, 82%, 100% { transform: rotate(0deg) scale(1); }
+      88% { transform: rotate(-7deg) scale(1.06); }
+      94% { transform: rotate(7deg) scale(1.06); }
     }
 
     .icon-box {
@@ -307,6 +339,17 @@
       place-items: center;
       font-size: 18px;
       flex-shrink: 0;
+      box-shadow: 2px 2px 0 var(--ink);
+      transition: transform 220ms var(--ease-spring);
+      animation: iconWiggle 5.5s ease-in-out infinite;
+    }
+
+    .float-card.c2 .icon-box { animation-delay: 1.2s; }
+    .float-card.c3 .icon-box { animation-delay: 2.4s; }
+    .float-card.c4 .icon-box { animation-delay: 3.6s; }
+
+    .float-card:hover .icon-box {
+      transform: scale(1.1) rotate(-6deg);
     }
 
     .float-label {
@@ -354,11 +397,11 @@
       border: var(--border);
       box-shadow: 4px 4px 0 var(--ink);
       color: var(--ink);
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      transition: transform 0.14s var(--ease-spring), box-shadow 0.14s ease;
     }
 
     .btn:hover {
-      transform: translate(-1px, -1px);
+      transform: translate(-1px, -2px);
       box-shadow: 5px 5px 0 var(--ink);
     }
 
@@ -375,7 +418,7 @@
       background: var(--card-pink);
     }
 
-    /* Responsive Mobile: 4 fitur utama WAJIB terlihat dalam grid 2x2 rapi */
+    /* Responsive Mobile: 4 fitur utama WAJIB terlihat dalam grid 2x2 rapi + tetap ada animasi */
     @media (max-width: 960px) {
       :root {
         --frame-w: 336px;
@@ -414,10 +457,20 @@
         width: 100% !important;
         padding: 10px 10px;
         gap: 8px;
-        animation: none !important;
         box-shadow: 3.5px 3.5px 0 var(--ink);
         border-width: 2.5px;
         border-radius: 15px;
+        animation: cardPopIn 520ms var(--ease-spring) backwards;
+      }
+
+      .float-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 4.5px 4.5px 0 var(--ink);
+      }
+
+      .float-card:active {
+        transform: translate(2px, 2px) scale(0.97);
+        box-shadow: 1.5px 1.5px 0 var(--ink);
       }
 
       .icon-box {
@@ -425,6 +478,7 @@
         height: 32px;
         font-size: 15px;
         border-width: 2px;
+        box-shadow: 1.5px 1.5px 0 var(--ink);
       }
 
       .float-label {
@@ -437,6 +491,14 @@
 
       .float-sub {
         font-size: 9.5px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .float-card,
+      .icon-box {
+        animation: none !important;
+        transition: none !important;
       }
     }
   </style>
@@ -458,11 +520,8 @@
           <div class="dynamic-island"></div>
           <div class="status-icons" aria-live="polite">
             <span class="status-net-label" id="demo-net-label"></span>
-            <!-- Sinyal Seluler (diupdate real-time oleh JS) -->
             <span id="demo-signal-icon" title="Status Sinyal"></span>
-            <!-- Wi-Fi (diupdate real-time oleh JS) -->
             <span id="demo-wifi-icon" title="Status Wi-Fi"></span>
-            <!-- Baterai (diupdate real-time oleh Battery Status API) -->
             <span class="status-bat-wrap" id="demo-battery-wrap" title="Status Baterai">
               <span class="status-bat-pct" id="demo-battery-pct"></span>
               <span id="demo-battery-icon"></span>
@@ -480,7 +539,7 @@
       </div>
     </div>
 
-    <!-- 4 Floating Fitur Utama (tampil di samping pada desktop, grid 2x2 pada HP) -->
+    <!-- 4 Floating Fitur Utama -->
     <section class="float-layer" aria-label="4 Fitur Utama IAN Finance">
       <div class="float-card c1">
         <div class="icon-box">📷</div>
@@ -503,9 +562,9 @@
       <div class="float-card c3">
         <div class="icon-box">🤖</div>
         <div>
-          <div class="float-label">AI ANTI-SLOP</div>
-          <div class="float-title">Asisten Gemini AI</div>
-          <div class="float-sub">Berbasis data aktual, anti ngawur</div>
+          <div class="float-label">AI ASSISTED FINANCE</div>
+          <div class="float-title">Asisten Keuangan AI</div>
+          <div class="float-sub">Analisis cerdas berbasis data aktual</div>
         </div>
       </div>
 
@@ -602,7 +661,6 @@
         if (sigEl) sigEl.innerHTML = renderSignalSvg(bars);
         if (wifiEl) wifiEl.innerHTML = renderWifiSvg(true);
       } else {
-        // Fallback jujur jika browser menyembunyikan tipe koneksi (misal Safari/iOS)
         if (labelEl) labelEl.textContent = eff === "3g" || eff === "2g" ? eff.toUpperCase() : "";
         if (sigEl) sigEl.innerHTML = renderSignalSvg(bars);
         if (wifiEl) wifiEl.innerHTML = renderWifiSvg(true);
@@ -651,7 +709,6 @@
           if (iconEl) iconEl.innerHTML = renderBatterySvg(100, false);
         });
       } else {
-        // Jujur (anti-slop): browser tidak mengizinkan akses % baterai (mis. Safari iOS)
         if (pctEl) pctEl.textContent = "";
         if (iconEl) iconEl.innerHTML = renderBatterySvg(100, false);
       }
