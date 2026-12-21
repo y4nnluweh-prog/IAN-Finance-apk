@@ -252,28 +252,87 @@
       opacity: 0.28;
     }
 
-    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism — terpasang tepat di samping iPhone */
+    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism (Interactive Accordion) */
     .float-card {
       position: absolute;
       display: flex;
-      align-items: center;
-      gap: 10px;
+      flex-direction: column;
       padding: 11px 13px;
       border-radius: 17px;
       border: var(--border);
       box-shadow: var(--shadow);
-      width: 232px;
+      width: 236px;
       z-index: 4;
-      cursor: default;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      text-align: left;
+      color: var(--ink);
       will-change: transform, box-shadow;
       transition: transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-smooth);
     }
 
-    /* Posisi sesuai tanda merah:
-       - Kanan atas: Asisten Keuangan AI
-       - Kiri tengah: Scan Struk Otomatis
-       - Kanan bawah: PIN & Local DB
-       - Kiri bawah: Cicilan & Servis */
+    .float-card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* Area detail yang turun terbuka ke bawah */
+    .float-detail-wrap {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition:
+        grid-template-rows 300ms var(--ease-smooth),
+        opacity 220ms ease,
+        margin-top 300ms var(--ease-smooth);
+      margin-top: 0;
+    }
+
+    .float-detail-inner {
+      overflow: hidden;
+    }
+
+    .float-detail-box {
+      padding-top: 9px;
+      border-top: 2px dashed rgba(30, 27, 46, 0.25);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: #2f2b42;
+      text-align: left;
+    }
+
+    .float-detail-hint {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink);
+      background: rgba(255, 253, 247, 0.72);
+      border: 1.5px solid var(--ink);
+      border-radius: 999px;
+      padding: 2px 7px;
+    }
+
+    .float-card.is-open {
+      z-index: 12;
+      animation-play-state: paused !important;
+      transform: translateY(-2px) scale(1.02) !important;
+      box-shadow: 6px 6px 0 var(--ink);
+    }
+
+    .float-card.is-open .float-detail-wrap {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      margin-top: 9px;
+    }
+
+    /* Posisi sesuai tanda merah */
     .float-card.pos-rt {
       left: calc(100% + 18px);
       top: 14%;
@@ -285,7 +344,7 @@
 
     .float-card.pos-lm {
       right: calc(100% + 18px);
-      top: 39%;
+      top: 34%;
       background: var(--card-mint);
       animation:
         cardEnter 560ms var(--ease-smooth) 180ms backwards,
@@ -294,7 +353,7 @@
 
     .float-card.pos-rb {
       left: calc(100% + 18px);
-      top: 63%;
+      top: 56%;
       background: var(--card-blue);
       animation:
         cardEnter 560ms var(--ease-smooth) 260ms backwards,
@@ -303,22 +362,21 @@
 
     .float-card.pos-lb {
       right: calc(100% + 18px);
-      top: 74%;
+      top: 67%;
       background: var(--card-yellow);
       animation:
         cardEnter 560ms var(--ease-smooth) 340ms backwards,
         cardDriftB 5.0s ease-in-out 1.6s infinite;
     }
 
-    .float-card:hover {
+    .float-card:hover:not(.is-open) {
       animation-play-state: paused;
-      transform: translateY(-6px) rotate(-0.6deg) scale(1.03);
+      transform: translateY(-5px) rotate(-0.5deg) scale(1.02);
       box-shadow: 7px 7px 0 var(--ink);
     }
 
     .float-card:active {
-      animation-play-state: paused;
-      transform: translate(2px, 2px) scale(0.975);
+      transform: translate(2px, 2px) scale(0.98) !important;
       box-shadow: 2px 2px 0 var(--ink);
     }
 
@@ -381,14 +439,6 @@
       line-height: 1.2;
     }
 
-    .float-sub {
-      font-size: 10.5px;
-      font-weight: 600;
-      color: #46415c;
-      margin-top: 2px;
-      line-height: 1.25;
-    }
-
     /* Action Buttons */
     .actions {
       display: flex;
@@ -431,18 +481,17 @@
       background: var(--card-pink);
     }
 
-    /* Tablet: perkecil sedikit jarak & lebar kartu */
+    /* Tablet */
     @media (max-width: 920px) {
       :root {
         --frame-w: 310px;
         --frame-h: 640px;
-        --scale: 0.70; /* (310 - 24 - 8) / 400 */
+        --scale: 0.70;
       }
 
       .float-card {
         width: 176px;
         padding: 9px 10px;
-        gap: 8px;
       }
 
       .float-card.pos-rt,
@@ -454,18 +503,14 @@
       .float-card.pos-lb {
         right: calc(100% + 12px);
       }
-
-      .float-sub {
-        display: none;
-      }
     }
 
-    /* Layar HP: tetap melayang di samping kiri & kanan iPhone TANPA menutupi dashboard */
+    /* Layar HP: tetap melayang di samping kiri & kanan iPhone, terbuka turun ke bawah saat diklik */
     @media (max-width: 720px) {
       :root {
-        --frame-w: 228px;
+        --frame-w: 224px;
         --frame-h: 492px;
-        --scale: 0.505; /* (228 - 20 - 6) / 400 */
+        --scale: 0.495;
       }
 
       body {
@@ -525,16 +570,19 @@
       }
 
       .float-card {
-        width: calc((100vw - var(--frame-w) - 24px) / 2);
+        width: calc((100vw - var(--frame-w) - 22px) / 2);
         min-width: 76px;
         max-width: 118px;
         padding: 7px 6px;
-        gap: 5px;
-        flex-direction: column;
-        text-align: center;
         border-width: 2.2px;
         border-radius: 13px;
         box-shadow: 2.5px 2.5px 0 var(--ink);
+      }
+
+      .float-card-head {
+        flex-direction: column;
+        gap: 5px;
+        text-align: center;
       }
 
       .float-card.pos-rt,
@@ -547,10 +595,10 @@
         right: calc(100% + 7px);
       }
 
-      .float-card.pos-rt { top: 13%; }
-      .float-card.pos-lm { top: 38%; }
-      .float-card.pos-rb { top: 61%; }
-      .float-card.pos-lb { top: 73%; }
+      .float-card.pos-rt { top: 11%; }
+      .float-card.pos-lm { top: 34%; }
+      .float-card.pos-rb { top: 55%; }
+      .float-card.pos-lb { top: 67%; }
 
       .icon-box {
         width: 26px;
@@ -572,8 +620,17 @@
         line-height: 1.15;
       }
 
-      .float-sub {
-        display: none;
+      .float-detail-box {
+        padding-top: 6px;
+        font-size: 8.5px;
+        line-height: 1.32;
+        text-align: center;
+      }
+
+      .float-detail-hint {
+        font-size: 7px;
+        padding: 1.5px 5px;
+        margin-top: 4px;
       }
 
       .btn {
@@ -583,7 +640,8 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .float-card {
+      .float-card,
+      .float-detail-wrap {
         animation: none !important;
         transition: none !important;
       }
@@ -627,42 +685,78 @@
         </div>
       </div>
 
-      <!-- 4 Floating Fitur Utama melayang persis di samping kiri & kanan iPhone -->
-      <div class="float-card pos-rt" aria-label="Asisten Keuangan AI">
-        <div class="icon-box">🤖</div>
-        <div>
-          <div class="float-label">AI ASSISTED FINANCE</div>
-          <div class="float-title">Asisten Keuangan AI</div>
-          <div class="float-sub">Analisis cerdas berbasis data aktual</div>
+      <!-- 4 Floating Fitur Utama: klik untuk membuka informasi turun ke bawah, klik lagi untuk menutup -->
+      <button type="button" class="float-card pos-rt" aria-expanded="false">
+        <div class="float-card-head">
+          <div class="icon-box">🤖</div>
+          <div>
+            <div class="float-label">AI ASSISTED FINANCE</div>
+            <div class="float-title">Asisten Keuangan AI</div>
+          </div>
         </div>
-      </div>
+        <div class="float-detail-wrap">
+          <div class="float-detail-inner">
+            <div class="float-detail-box">
+              Bantu analisis pengeluaran, ringkas arus kas, dan beri saran finansial berbasis data transaksimu sendiri.
+              <div><span class="float-detail-hint">Ketuk untuk tutup</span></div>
+            </div>
+          </div>
+        </div>
+      </button>
 
-      <div class="float-card pos-lm" aria-label="Scan Struk Otomatis">
-        <div class="icon-box">📷</div>
-        <div>
-          <div class="float-label">SMART OCR</div>
-          <div class="float-title">Scan Struk Otomatis</div>
-          <div class="float-sub">Auto-input &amp; kategori pintar</div>
+      <button type="button" class="float-card pos-lm" aria-expanded="false">
+        <div class="float-card-head">
+          <div class="icon-box">📷</div>
+          <div>
+            <div class="float-label">SMART OCR</div>
+            <div class="float-title">Scan Struk Otomatis</div>
+          </div>
         </div>
-      </div>
+        <div class="float-detail-wrap">
+          <div class="float-detail-inner">
+            <div class="float-detail-box">
+              Foto struk belanja untuk otomatis mengisi nominal, tanggal, dan kategori transaksi dengan cepat.
+              <div><span class="float-detail-hint">Ketuk untuk tutup</span></div>
+            </div>
+          </div>
+        </div>
+      </button>
 
-      <div class="float-card pos-rb" aria-label="PIN dan Local DB">
-        <div class="icon-box">🛡️</div>
-        <div>
-          <div class="float-label">PROTECTED</div>
-          <div class="float-title">PIN &amp; Local DB</div>
-          <div class="float-sub">Aman offline di IndexedDB</div>
+      <button type="button" class="float-card pos-rb" aria-expanded="false">
+        <div class="float-card-head">
+          <div class="icon-box">🛡️</div>
+          <div>
+            <div class="float-label">PROTECTED</div>
+            <div class="float-title">PIN &amp; Local DB</div>
+          </div>
         </div>
-      </div>
+        <div class="float-detail-wrap">
+          <div class="float-detail-inner">
+            <div class="float-detail-box">
+              Data keuangan tersimpan lokal di perangkat menggunakan IndexedDB dan dilindungi kunci PIN 6 digit.
+              <div><span class="float-detail-hint">Ketuk untuk tutup</span></div>
+            </div>
+          </div>
+        </div>
+      </button>
 
-      <div class="float-card pos-lb" aria-label="Cicilan dan Servis">
-        <div class="icon-box">🔔</div>
-        <div>
-          <div class="float-label">REMINDER</div>
-          <div class="float-title">Cicilan &amp; Servis</div>
-          <div class="float-sub">Pengingat jatuh tempo tepat waktu</div>
+      <button type="button" class="float-card pos-lb" aria-expanded="false">
+        <div class="float-card-head">
+          <div class="icon-box">🔔</div>
+          <div>
+            <div class="float-label">REMINDER</div>
+            <div class="float-title">Cicilan &amp; Servis</div>
+          </div>
         </div>
-      </div>
+        <div class="float-detail-wrap">
+          <div class="float-detail-inner">
+            <div class="float-detail-box">
+              Atur jadwal pengingat jatuh tempo cicilan, tagihan rutin, hingga servis kendaraan agar tidak terlewat.
+              <div><span class="float-detail-hint">Ketuk untuk tutup</span></div>
+            </div>
+          </div>
+        </div>
+      </button>
     </div>
   </main>
 
@@ -672,6 +766,30 @@
   </div>
 
   <script>
+    // 0. INTERAKSI 4 KARTU FITUR: Buka turun ke bawah satu per satu, klik lagi untuk menutup
+    const featureCards = document.querySelectorAll(".float-card");
+    featureCards.forEach((card) => {
+      card.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isOpen = card.classList.contains("is-open");
+        featureCards.forEach((c) => {
+          c.classList.remove("is-open");
+          c.setAttribute("aria-expanded", "false");
+        });
+        if (!isOpen) {
+          card.classList.add("is-open");
+          card.setAttribute("aria-expanded", "true");
+        }
+      });
+    });
+
+    document.addEventListener("click", () => {
+      featureCards.forEach((c) => {
+        c.classList.remove("is-open");
+        c.setAttribute("aria-expanded", "false");
+      });
+    });
+
     // 1. JAM REAL-TIME WIB (Asia/Jakarta)
     function updateStatusClock() {
       const el = document.getElementById("demo-status-time");
