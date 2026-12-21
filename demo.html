@@ -21,7 +21,8 @@
       --frame-h: 740px;
       --app-w: 400px;
       --scale: 0.82; /* (360 - 24 - 8) / 400 */
-      --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+      --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
     }
 
     * {
@@ -243,7 +244,7 @@
       opacity: 0.28;
     }
 
-    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism + Motion */
+    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism — Satu Kartu Bergerak Halus */
     .float-layer {
       position: absolute;
       inset: 0;
@@ -263,54 +264,62 @@
       width: 246px;
       pointer-events: auto;
       cursor: default;
-      transition: transform 220ms var(--ease-spring), box-shadow 220ms ease;
-      animation:
-        cardPopIn 560ms var(--ease-spring) backwards,
-        floatY 5.2s ease-in-out infinite;
-    }
-
-    .float-card:hover {
-      transform: translate(-2px, -6px) rotate(-1deg) scale(1.02);
-      box-shadow: 7px 7px 0 var(--ink);
-    }
-
-    .float-card:active {
-      transform: translate(2px, 2px) scale(0.98);
-      box-shadow: 2px 2px 0 var(--ink);
+      will-change: transform, box-shadow;
+      transition: transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-smooth);
     }
 
     .float-card.c1 {
       left: 14px;
       top: 110px;
       background: var(--card-mint);
-      animation-delay: 80ms, 0s;
+      animation:
+        cardEnter 560ms var(--ease-smooth) 60ms backwards,
+        cardDriftA 4.6s ease-in-out 0.6s infinite;
     }
 
     .float-card.c2 {
       left: 14px;
       bottom: 130px;
       background: var(--card-yellow);
-      animation-delay: 180ms, -1.4s;
+      animation:
+        cardEnter 560ms var(--ease-smooth) 160ms backwards,
+        cardDriftB 5.1s ease-in-out 0.9s infinite;
     }
 
     .float-card.c3 {
       right: 14px;
       top: 130px;
       background: var(--card-lavender);
-      animation-delay: 280ms, -2.6s;
+      animation:
+        cardEnter 560ms var(--ease-smooth) 260ms backwards,
+        cardDriftB 4.8s ease-in-out 1.2s infinite;
     }
 
     .float-card.c4 {
       right: 14px;
       bottom: 110px;
       background: var(--card-blue);
-      animation-delay: 380ms, -3.8s;
+      animation:
+        cardEnter 560ms var(--ease-smooth) 360ms backwards,
+        cardDriftA 5.4s ease-in-out 1.5s infinite;
     }
 
-    @keyframes cardPopIn {
+    .float-card:hover {
+      animation-play-state: paused;
+      transform: translateY(-6px) rotate(-0.6deg) scale(1.02);
+      box-shadow: 7px 7px 0 var(--ink);
+    }
+
+    .float-card:active {
+      animation-play-state: paused;
+      transform: translate(2px, 2px) scale(0.975);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    @keyframes cardEnter {
       0% {
         opacity: 0;
-        transform: translateY(18px) scale(0.92);
+        transform: translateY(16px) scale(0.96);
       }
       100% {
         opacity: 1;
@@ -318,15 +327,22 @@
       }
     }
 
-    @keyframes floatY {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-7px); }
+    @keyframes cardDriftA {
+      0%, 100% {
+        transform: translate3d(0, 0px, 0) rotate(0deg);
+      }
+      50% {
+        transform: translate3d(0, -6px, 0) rotate(-0.7deg);
+      }
     }
 
-    @keyframes iconWiggle {
-      0%, 82%, 100% { transform: rotate(0deg) scale(1); }
-      88% { transform: rotate(-7deg) scale(1.06); }
-      94% { transform: rotate(7deg) scale(1.06); }
+    @keyframes cardDriftB {
+      0%, 100% {
+        transform: translate3d(0, 0px, 0) rotate(0deg);
+      }
+      50% {
+        transform: translate3d(0, -5px, 0) rotate(0.7deg);
+      }
     }
 
     .icon-box {
@@ -340,16 +356,6 @@
       font-size: 18px;
       flex-shrink: 0;
       box-shadow: 2px 2px 0 var(--ink);
-      transition: transform 220ms var(--ease-spring);
-      animation: iconWiggle 5.5s ease-in-out infinite;
-    }
-
-    .float-card.c2 .icon-box { animation-delay: 1.2s; }
-    .float-card.c3 .icon-box { animation-delay: 2.4s; }
-    .float-card.c4 .icon-box { animation-delay: 3.6s; }
-
-    .float-card:hover .icon-box {
-      transform: scale(1.1) rotate(-6deg);
     }
 
     .float-label {
@@ -397,7 +403,7 @@
       border: var(--border);
       box-shadow: 4px 4px 0 var(--ink);
       color: var(--ink);
-      transition: transform 0.14s var(--ease-spring), box-shadow 0.14s ease;
+      transition: transform 180ms var(--ease-spring), box-shadow 180ms var(--ease-smooth);
     }
 
     .btn:hover {
@@ -418,7 +424,7 @@
       background: var(--card-pink);
     }
 
-    /* Responsive Mobile: 4 fitur utama WAJIB terlihat dalam grid 2x2 rapi + tetap ada animasi */
+    /* Responsive Mobile: 4 kartu grid 2x2 — SATU KARTU tetap bergerak halus */
     @media (max-width: 960px) {
       :root {
         --frame-w: 336px;
@@ -460,15 +466,44 @@
         box-shadow: 3.5px 3.5px 0 var(--ink);
         border-width: 2.5px;
         border-radius: 15px;
-        animation: cardPopIn 520ms var(--ease-spring) backwards;
       }
 
-      .float-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 4.5px 4.5px 0 var(--ink);
+      .float-card.c1 {
+        animation:
+          cardEnter 520ms var(--ease-smooth) 60ms backwards,
+          cardDriftMobileA 4.4s ease-in-out 0.6s infinite;
+      }
+
+      .float-card.c2 {
+        animation:
+          cardEnter 520ms var(--ease-smooth) 140ms backwards,
+          cardDriftMobileB 4.8s ease-in-out 0.9s infinite;
+      }
+
+      .float-card.c3 {
+        animation:
+          cardEnter 520ms var(--ease-smooth) 220ms backwards,
+          cardDriftMobileB 4.6s ease-in-out 1.2s infinite;
+      }
+
+      .float-card.c4 {
+        animation:
+          cardEnter 520ms var(--ease-smooth) 300ms backwards,
+          cardDriftMobileA 5.0s ease-in-out 1.5s infinite;
+      }
+
+      @keyframes cardDriftMobileA {
+        0%, 100% { transform: translate3d(0, 0px, 0) rotate(0deg); }
+        50% { transform: translate3d(0, -4px, 0) rotate(-0.6deg); }
+      }
+
+      @keyframes cardDriftMobileB {
+        0%, 100% { transform: translate3d(0, 0px, 0) rotate(0deg); }
+        50% { transform: translate3d(0, -3.5px, 0) rotate(0.6deg); }
       }
 
       .float-card:active {
+        animation-play-state: paused;
         transform: translate(2px, 2px) scale(0.97);
         box-shadow: 1.5px 1.5px 0 var(--ink);
       }
@@ -495,8 +530,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .float-card,
-      .icon-box {
+      .float-card {
         animation: none !important;
         transition: none !important;
       }
