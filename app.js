@@ -5,6 +5,10 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
+  const IS_DEMO_MODE =
+    Boolean(SEC?.isDemoMode) ||
+    new URLSearchParams(window.location.search).get('demo') === '1';
+
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
   let pinBuffer = '';
@@ -34,6 +38,153 @@
     bio: '',
     avatarDataUrl: ''
   };
+
+  /* ==================== ISOLATED PUBLIC DEMO DATA (READ-ONLY) ==================== */
+  function createDemoStore() {
+    const today = getTodayISO();
+    const month = getCurrentMonthISO();
+    const prevDate = (daysAgo) => {
+      const d = new Date();
+      d.setDate(d.getDate() - daysAgo);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    return {
+      meta: [
+        { key: 'theme', value: 'light' },
+        {
+          key: 'user_profile_v1',
+          value: {
+            name: 'Pengunjung Demo',
+            email: 'demo@ianfinance.local',
+            role: 'Mode Pratinjau Publik',
+            bio: 'Data contoh terisolasi (Read-Only). Tidak tersimpan ke IndexedDB pengguna.',
+            avatarDataUrl: ''
+          }
+        }
+      ],
+      accounts: [
+        { id: 'demo-acc-1', name: 'BCA Utama', type: 'bank', balance: 11250000, note: 'Akun demo' },
+        { id: 'demo-acc-2', name: 'GoPay', type: 'ewallet', balance: 1850000, note: 'Akun demo' },
+        { id: 'demo-acc-3', name: 'Dompet Tunai', type: 'cash', balance: 1750000, note: 'Akun demo' }
+      ],
+      categories: [
+        { id: 'demo-cat-inc-1', name: 'Gaji', type: 'income' },
+        { id: 'demo-cat-inc-2', name: 'Freelance', type: 'income' },
+        { id: 'demo-cat-exp-1', name: 'Makan & Minum', type: 'expense' },
+        { id: 'demo-cat-exp-2', name: 'Belanja Harian', type: 'expense' },
+        { id: 'demo-cat-exp-3', name: 'Transportasi', type: 'expense' },
+        { id: 'demo-cat-exp-4', name: 'Cicilan', type: 'expense' },
+        { id: 'demo-cat-exp-5', name: 'Pulsa / Kuota / Wifi', type: 'expense' }
+      ],
+      transactions: [
+        { id: 'demo-tx-1', type: 'income', date: prevDate(1), amount: 8500000, categoryId: 'demo-cat-inc-1', accountId: 'demo-acc-1', note: 'Gaji Bulanan (Demo)' },
+        { id: 'demo-tx-2', type: 'expense', date: prevDate(2), amount: 420000, categoryId: 'demo-cat-exp-2', accountId: 'demo-acc-1', note: 'Belanja Kebutuhan (Demo)' },
+        { id: 'demo-tx-3', type: 'expense', date: prevDate(3), amount: 1200000, categoryId: 'demo-cat-exp-4', accountId: 'demo-acc-1', note: 'Cicilan Motor (Demo)' },
+        { id: 'demo-tx-4', type: 'expense', date: prevDate(4), amount: 185000, categoryId: 'demo-cat-exp-1', accountId: 'demo-acc-2', note: 'Makan & Kopi (Demo)' },
+        { id: 'demo-tx-5', type: 'expense', date: prevDate(5), amount: 150000, categoryId: 'demo-cat-exp-3', accountId: 'demo-acc-3', note: 'Bensin & Parkir (Demo)' },
+        { id: 'demo-tx-6', type: 'expense', date: prevDate(6), amount: 250000, categoryId: 'demo-cat-exp-5', accountId: 'demo-acc-2', note: 'Paket Internet & Wifi (Demo)' }
+      ],
+      installments: [
+        { id: 'demo-inst-1', name: 'Cicilan Motor', provider: 'Leasing Demo', totalAmount: 14400000, remainingAmount: 2400000, monthlyAmount: 1200000, dueDate: prevDate(-2), status: 'active' }
+      ],
+      vehicles: [
+        { id: 'demo-veh-1', name: 'Vario 160 (Demo)', plate: 'A 1234 IAN', km: 11850, nextKm: 12000, nextDate: prevDate(-3) }
+      ],
+      savings_goals: [
+        { id: 'demo-sav-1', name: 'Dana Darurat', targetAmount: 15000000, currentAmount: 9500000, targetDate: prevDate(-90) }
+      ],
+      debts: [
+        { id: 'demo-debt-1', kind: 'debt', party: 'Teman Kantor (Demo)', totalAmount: 500000, remainingAmount: 500000, dueDate: prevDate(-5), status: 'active' }
+      ],
+      budgets: [
+        { id: `demo-bud-${month}-1`, month, categoryId: 'demo-cat-exp-1', limitAmount: 1500000 },
+        { id: `demo-bud-${month}-2`, month, categoryId: 'demo-cat-exp-2', limitAmount: 1000000 }
+      ],
+      ai_history: []
+    };
+  }
+
+  const demoStore = IS_DEMO_MODE ? createDemoStore() : null;
+
+  function blockDemoWrite(msg = 'Mode Demo (Read-Only): perubahan tidak disimpan.') {
+    showToast(msg, 'warn');
+    return false;
+  }
+
+  async function dbGetAllSafe(store) {
+    if (IS_DEMO_MODE) return (demoStore[store] || []).map((x) => ({ ...x }));
+    return DB.dbGetAll(store);
+  }
+
+  async function dbGetSafe(store, key) {
+    if (IS_DEMO_MODE) {
+      const list = demoStore[store] || [];
+      const found = list.find((x) => (store === 'meta' ? x.key === key : x.id === key));
+      return found ? { ...found } : null;
+    }
+    return DB.dbGet(store, key);
+  }
+
+  async function dbPutSafe(store, value) {
+    if (IS_DEMO_MODE) {
+      blockDemoWrite();
+      return false;
+    }
+    return DB.dbPut(store, value);
+  }
+
+  async function dbDeleteSafe(store, key) {
+    if (IS_DEMO_MODE) {
+      blockDemoWrite();
+      return false;
+    }
+    return DB.dbDelete(store, key);
+  }
+
+  async function dbClearSafe(store) {
+    if (IS_DEMO_MODE) {
+      blockDemoWrite();
+      return false;
+    }
+    return DB.dbClear(store);
+  }
+
+  function mountDemoBanner() {
+    if (!IS_DEMO_MODE || document.getElementById('ian-demo-banner')) return;
+
+    // Pastikan hamburger menu / drawer tampil penuh & tidak terpotong banner demo
+    if (!document.getElementById('ian-demo-fix-style')) {
+      const fixStyle = document.createElement('style');
+      fixStyle.id = 'ian-demo-fix-style';
+      fixStyle.textContent = `
+        #ian-demo-banner {
+          z-index: 2500 !important;
+        }
+        .sidebar.drawer-open {
+          z-index: 3000 !important;
+          top: 0 !important;
+          height: 100vh !important;
+          padding-top: 14px !important;
+        }
+        #drawer-backdrop:not(.hidden) {
+          z-index: 2900 !important;
+        }
+      `;
+      document.head.appendChild(fixStyle);
+    }
+
+    const bar = document.createElement('div');
+    bar.id = 'ian-demo-banner';
+    bar.style.cssText =
+      'position:fixed;top:0;left:0;right:0;z-index:2500;background:#fff1b8;color:#1e1b2e;' +
+      'border-bottom:2.5px solid #1e1b2e;padding:6px 12px;display:flex;align-items:center;' +
+      'justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800;';
+    bar.innerHTML =
+      '<span>DEMO MODE</span>' +
+      '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
+    document.body.prepend(bar);
+    document.body.style.paddingTop = '36px';
+  }
 
   /* ==================== SMOOTH NEO-BRUTALIST MOTION ==================== */
   function injectSmoothMotionStyles() {
@@ -113,7 +264,7 @@
     el.classList.add('ian-page-enter');
   }
 
-  /* ==================== DRAGGABLE BOTTOM NAV (ANTI-SLOP: UI ONLY) ==================== */
+  /* ==================== DRAGGABLE BOTTOM NAV ==================== */
   function injectDraggableDockStyles() {
     if (document.getElementById('ian-drag-dock-style')) return;
     const style = document.createElement('style');
@@ -146,7 +297,6 @@
         width: 100%;
         gap: 4px;
       }
-      /* Ruang pemisah / notch khusus di tengah untuk tombol Scan Struk */
       .ian-dock-notch {
         flex: 0 0 92px;
         width: 92px;
@@ -155,7 +305,6 @@
         position: relative;
         z-index: 1;
       }
-      /* Indikator aktif geser (z-index: 2, meluncur mulus di belakang Scan Struk) */
       #ian-dock-indicator {
         position: absolute;
         top: 0;
@@ -174,7 +323,6 @@
         transition: none !important;
         filter: brightness(0.98);
       }
-      /* Tombol navigasi (z-index: 3, di atas indikator) */
       #ian-scan-dock .dock-nav-btn {
         position: relative;
         z-index: 3;
@@ -202,7 +350,6 @@
         color: var(--pastel-ink);
         font-weight: 800;
       }
-      /* Tombol aksi utama Scan Struk (z-index: 5, mengambang tetap di tengah) */
       #btn-scan-receipt {
         position: absolute;
         left: 50%;
@@ -298,9 +445,7 @@
     };
 
     track.addEventListener('pointerdown', (e) => {
-      // Anti-slop guard: Scan Struk bukan bagian dari navigasi geser
       if (e.target.closest('#btn-scan-receipt')) return;
-
       const btn = e.target.closest('.dock-nav-btn[data-dock-page]');
       if (!btn) return;
 
@@ -378,15 +523,21 @@
   /* ==================== INIT & THEME ==================== */
   async function init() {
     injectSmoothMotionStyles();
-    await DB.openDB();
-    await DB.seedDefaultsIfNeeded();
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+    if (!IS_DEMO_MODE) {
+      await DB.openDB();
+      await DB.seedDefaultsIfNeeded();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    } else {
+      mountDemoBanner();
     }
-    const savedTheme = (await DB.dbGet('meta', 'theme'))?.value || 'light';
+
+    const savedTheme = (await dbGetSafe('meta', 'theme'))?.value || 'light';
     document.documentElement.setAttribute('data-theme', savedTheme);
 
-    aiChatHistory = await DB.dbGetAll('ai_history');
+    aiChatHistory = await dbGetAllSafe('ai_history');
     aiChatHistory.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
 
     ensureTopbarNotifButton();
@@ -395,9 +546,14 @@
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
     bindGlobalEvents();
-    await initPinScreen();
-    await refreshNotifications(false);
-    startNotificationScheduler();
+
+    if (IS_DEMO_MODE) {
+      await unlockApp();
+    } else {
+      await initPinScreen();
+      await refreshNotifications(false);
+      startNotificationScheduler();
+    }
   }
 
   function renameSettingsNavToProfile() {
@@ -412,11 +568,12 @@
   }
 
   async function getUserProfile() {
-    const saved = (await DB.dbGet('meta', 'user_profile_v1'))?.value;
+    const saved = (await dbGetSafe('meta', 'user_profile_v1'))?.value;
     return { ...DEFAULT_PROFILE, ...(saved && typeof saved === 'object' ? saved : {}) };
   }
 
   async function saveUserProfile(profile) {
+    if (IS_DEMO_MODE) return blockDemoWrite();
     const merged = { ...DEFAULT_PROFILE, ...profile };
     await DB.dbPut('meta', { key: 'user_profile_v1', value: merged });
     return merged;
@@ -788,6 +945,7 @@
   }
 
   function resetIdleTimer() {
+    if (IS_DEMO_MODE) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       if (!document.getElementById('app').classList.contains('hidden')) {
@@ -796,7 +954,7 @@
     }, 5 * 60 * 1000);
   }
 
-  /* ==================== SCAN STRUK AUTO-INPUT (ANTI-SLOP + STRUCTURE CATEGORY) ==================== */
+  /* ==================== SCAN STRUK AUTO-INPUT ==================== */
   function stopCameraStream() {
     if (scanStream) {
       scanStream.getTracks().forEach((t) => t.stop());
@@ -945,6 +1103,7 @@
   }
 
   async function tryOcrReceiptWithAI(dataUrl) {
+    if (IS_DEMO_MODE) return null;
     if (!AI || typeof AI.getAIEndpoint !== 'function') return null;
     const endpoint = await AI.getAIEndpoint();
     if (!endpoint) return null;
@@ -996,7 +1155,7 @@
 
   async function ensureExpenseCategory(categoryName) {
     const cleanName = sanitizeAIText(categoryName || 'Struk Belanja').slice(0, 40);
-    const categories = await DB.dbGetAll('categories');
+    const categories = await dbGetAllSafe('categories');
     const expCats = categories.filter((c) => c.type === 'expense');
 
     const exact = expCats.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
@@ -1008,12 +1167,13 @@
       type: 'expense',
       createdAt: new Date().toISOString()
     };
-    await DB.dbPut('categories', created);
+    await dbPutSafe('categories', created);
     return created;
   }
 
   async function saveScannedTransaction({ amount, date, note, categoryHint = '' }) {
-    const accounts = await DB.dbGetAll('accounts');
+    if (IS_DEMO_MODE) return blockDemoWrite('Scan Struk dinonaktifkan dalam Mode Demo (Read-Only).');
+    const accounts = await dbGetAllSafe('accounts');
     const defaultAcc = accounts[0];
     if (!defaultAcc) {
       showToast('Belum ada akun/dompet untuk mencatat transaksi.', 'error');
@@ -1034,7 +1194,7 @@
       createdAt: new Date().toISOString()
     };
 
-    await DB.dbPut('transactions', tx);
+    await dbPutSafe('transactions', tx);
     await applyTxBalanceEffect(tx, false);
     await refreshNotifications(false);
     triggerSuccessFeedback(false);
@@ -1111,6 +1271,7 @@
   }
 
   async function openReceiptScannerModal() {
+    if (IS_DEMO_MODE) return blockDemoWrite('Scan Struk dinonaktifkan dalam Mode Demo (Read-Only).');
     const appEl = document.getElementById('app');
     if (!appEl || appEl.classList.contains('hidden') || currentPage !== 'dashboard' || isDrawerCurrentlyOpen()) return;
 
@@ -1225,19 +1386,6 @@
     return pool[idx];
   }
 
-  function formatRelativeTimeID(isoStr) {
-    if (!isoStr) return 'baru saja';
-    const diffMs = Math.max(0, Date.now() - new Date(isoStr).getTime());
-    const sec = Math.floor(diffMs / 1000);
-    if (sec < 45) return 'baru saja';
-    const min = Math.floor(sec / 60);
-    if (min < 60) return `${min} menit lalu`;
-    const hr = Math.floor(min / 60);
-    if (hr < 24) return `${hr} jam lalu`;
-    const day = Math.floor(hr / 24);
-    return `${day} hari lalu`;
-  }
-
   function detectNativeApkBridge() {
     if (typeof window.AndroidInterface?.showNotification === 'function') return 'AndroidInterface';
     if (typeof window.IANNative?.notify === 'function') return 'IANNative';
@@ -1257,7 +1405,8 @@
   }
 
   async function recordSentNotification(title, body, severity = 'warn', action = 'transactions') {
-    const existing = (await DB.dbGet('meta', 'notif_sent_log_v1'))?.value;
+    if (IS_DEMO_MODE) return null;
+    const existing = (await dbGetSafe('meta', 'notif_sent_log_v1'))?.value;
     const list = Array.isArray(existing) ? existing : [];
     const entry = {
       id: uid('sent'),
@@ -1268,7 +1417,7 @@
       sentAt: new Date().toISOString()
     };
     const next = [entry, ...list].slice(0, 30);
-    await DB.dbPut('meta', { key: 'notif_sent_log_v1', value: next });
+    await dbPutSafe('meta', { key: 'notif_sent_log_v1', value: next });
     return entry;
   }
 
@@ -1308,7 +1457,10 @@
 
   async function getOrCreateDailySchedule(forceReshuffle = false) {
     const today = getTodayISO();
-    const saved = (await DB.dbGet('meta', 'notif_schedule_v1'))?.value;
+    if (IS_DEMO_MODE) {
+      return { date: today, slots: [], firedSlots: [], dailyBody: pickDailyRandomBody(today, 0) };
+    }
+    const saved = (await dbGetSafe('meta', 'notif_schedule_v1'))?.value;
     if (!forceReshuffle && saved && saved.date === today && Array.isArray(saved.slots) && saved.slots.length >= 2) {
       notifSchedule = saved;
       return saved;
@@ -1324,7 +1476,7 @@
       firedSlots: forceReshuffle ? [] : (saved?.date === today ? (saved.firedSlots || []) : []),
       dailyBody: saved?.date === today && saved.dailyBody ? saved.dailyBody : pickDailyRandomBody(today, 0)
     };
-    await DB.dbPut('meta', { key: 'notif_schedule_v1', value: next });
+    await dbPutSafe('meta', { key: 'notif_schedule_v1', value: next });
     notifSchedule = next;
     return next;
   }
@@ -1333,14 +1485,14 @@
     const today = getTodayISO();
     const month = getCurrentMonthISO();
     const [txs, installments, vehicles, debts, budgets, cats, readIdsObj, sentLogObj] = await Promise.all([
-      DB.dbGetAll('transactions'),
-      DB.dbGetAll('installments'),
-      DB.dbGetAll('vehicles'),
-      DB.dbGetAll('debts'),
-      DB.dbGetAll('budgets'),
-      DB.dbGetAll('categories'),
-      DB.dbGet('meta', 'notif_read_ids'),
-      DB.dbGet('meta', 'notif_sent_log_v1')
+      dbGetAllSafe('transactions'),
+      dbGetAllSafe('installments'),
+      dbGetAllSafe('vehicles'),
+      dbGetAllSafe('debts'),
+      dbGetAllSafe('budgets'),
+      dbGetAllSafe('categories'),
+      dbGetSafe('meta', 'notif_read_ids'),
+      dbGetSafe('meta', 'notif_sent_log_v1')
     ]);
     const readIds = new Set(Array.isArray(readIdsObj?.value) ? readIdsObj.value : []);
     const sentLogs = Array.isArray(sentLogObj?.value) ? sentLogObj.value : [];
@@ -1438,6 +1590,7 @@
   }
 
   async function pushDeviceNotification(title, body, tag = 'ian-finance-alert', severity = 'warn', action = 'transactions') {
+    if (IS_DEMO_MODE) return false;
     const cleanTitle = sanitizeAIText(title);
     const cleanBody = sanitizeAIText(body);
     await recordSentNotification(cleanTitle, cleanBody, severity, action);
@@ -1502,6 +1655,10 @@
   }
 
   async function requestDeviceNotifPermission() {
+    if (IS_DEMO_MODE) {
+      blockDemoWrite('Izin notifikasi dinonaktifkan di Mode Demo.');
+      return 'denied';
+    }
     const bridge = detectNativeApkBridge();
     if (bridge) {
       showToast(`Bridge APK (${bridge}) terdeteksi.`, 'success');
@@ -1522,7 +1679,7 @@
     cachedNotifications = await buildSmartNotifications();
     updateNotifBadge();
 
-    if (!triggerRandomCheck || !notifSchedule) return;
+    if (IS_DEMO_MODE || !triggerRandomCheck || !notifSchedule) return;
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
@@ -1534,7 +1691,7 @@
     if (!dueSlot) return;
 
     notifSchedule.firedSlots = [...new Set([...(notifSchedule.firedSlots || []), dueSlot])];
-    await DB.dbPut('meta', { key: 'notif_schedule_v1', value: notifSchedule });
+    await dbPutSafe('meta', { key: 'notif_schedule_v1', value: notifSchedule });
 
     const topItem = cachedNotifications[0] || {
       title: 'Pengingat Pencatatan Harian',
@@ -1546,6 +1703,7 @@
   }
 
   function startNotificationScheduler() {
+    if (IS_DEMO_MODE) return;
     clearInterval(notifPollTimer);
     notifPollTimer = setInterval(() => {
       refreshNotifications(true).catch(() => {});
@@ -1555,16 +1713,16 @@
   async function openNotificationModal() {
     await refreshNotifications(false);
     const plat = getNotifPlatformStatus();
-    const sentLogs = (await DB.dbGet('meta', 'notif_sent_log_v1'))?.value || [];
+    const sentLogs = (await dbGetSafe('meta', 'notif_sent_log_v1'))?.value || [];
 
     openModal(`
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
         <h3 style="margin:0;">Notifikasi & Pengingat</h3>
-        <span class="badge ${plat.mode === 'web' || plat.mode === 'native' ? 'badge-income' : 'badge-warn'}">${escHtml(plat.label)}</span>
+        <span class="badge ${plat.mode === 'web' || plat.mode === 'native' ? 'badge-income' : 'badge-warn'}">${escHtml(IS_DEMO_MODE ? 'DEMO' : plat.label)}</span>
       </div>
       <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
         <span>Jangan khawatir ketinggalan pengingat, sistem akan memberitahumu secara otomatis.</span>
-        <button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>
+        ${IS_DEMO_MODE ? '' : '<button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>'}
       </div>
       <div style="max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
         ${cachedNotifications.length ? cachedNotifications.map((n) => `
@@ -1576,7 +1734,7 @@
             <div style="font-size:12.5px; margin:4px 0 6px;">${escHtml(n.body)}</div>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn btn-sm btn-primary" data-go-notif="${n.action}">Buka Menu</button>
-              <button type="button" class="btn btn-sm" data-read-notif="${n.id}">${n.read ? 'Sudah Dibaca' : 'Tandai Dibaca'}</button>
+              ${IS_DEMO_MODE ? '' : `<button type="button" class="btn btn-sm" data-read-notif="${n.id}">${n.read ? 'Sudah Dibaca' : 'Tandai Dibaca'}</button>`}
             </div>
           </div>
         `).join('') : `<div class="empty-state">Semua aman! Tidak ada peringatan keuangan saat ini.</div>`}
@@ -1628,10 +1786,10 @@
     document.querySelectorAll('[data-read-notif]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.readNotif;
-        const savedObj = await DB.dbGet('meta', 'notif_read_ids');
+        const savedObj = await dbGetSafe('meta', 'notif_read_ids');
         const set = new Set(Array.isArray(savedObj?.value) ? savedObj.value : []);
         set.add(id);
-        await DB.dbPut('meta', { key: 'notif_read_ids', value: [...set] });
+        await dbPutSafe('meta', { key: 'notif_read_ids', value: [...set] });
         await refreshNotifications(false);
         openNotificationModal();
       });
@@ -1685,6 +1843,10 @@
 
   /* ==================== PIN SECURITY ==================== */
   async function initPinScreen() {
+    if (IS_DEMO_MODE) {
+      await unlockApp();
+      return;
+    }
     const initialized = await SEC.isPinInitialized();
     pinBuffer = '';
     pinFirstEntry = '';
@@ -1703,6 +1865,10 @@
   }
 
   function lockApp() {
+    if (IS_DEMO_MODE) {
+      blockDemoWrite('Mode Demo aktif (Read-Only).');
+      return;
+    }
     stopCameraStream();
     stopDashboardClock();
     initPinScreen();
@@ -1714,6 +1880,7 @@
   }
 
   async function handlePinKey(key) {
+    if (IS_DEMO_MODE) return;
     const errEl = document.getElementById('pin-error');
     if (key === 'clear') { pinBuffer = ''; updatePinDots(); errEl.textContent = ''; return; }
     if (key === 'back') { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); return; }
@@ -1768,7 +1935,7 @@
     await ensureBottomCenterScanButton();
     syncScanDockVisibility();
     resetIdleTimer();
-    navigate(currentPage);
+    await navigate(currentPage);
     refreshNotifications(false).catch(() => {});
   }
 
@@ -1792,12 +1959,15 @@
       const cur = document.documentElement.getAttribute('data-theme');
       const next = (cur === 'dark' || cur === 'night') ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', next);
-      await DB.dbPut('meta', { key: 'theme', value: next });
+      if (!IS_DEMO_MODE) await DB.dbPut('meta', { key: 'theme', value: next });
       if (currentPage === 'dashboard') renderDashboard();
     });
 
     document.getElementById('btn-lock-now')?.addEventListener('click', lockApp);
-    document.getElementById('btn-quick-tx')?.addEventListener('click', () => openTransactionModal());
+    document.getElementById('btn-quick-tx')?.addEventListener('click', () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Tambah transaksi dinonaktifkan di Mode Demo.');
+      openTransactionModal();
+    });
 
     document.addEventListener('click', (e) => {
       if (e.target.closest('#btn-notif-bell')) {
@@ -2006,13 +2176,13 @@
     const clock = getJakartaClockParts();
     const { greeting, icon } = getGreetingByJakartaTime(clock);
     const [accounts, transactions, categories, installments, savings, debts, vehicles] = await Promise.all([
-      DB.dbGetAll('accounts'),
-      DB.dbGetAll('transactions'),
-      DB.dbGetAll('categories'),
-      DB.dbGetAll('installments'),
-      DB.dbGetAll('savings_goals'),
-      DB.dbGetAll('debts'),
-      DB.dbGetAll('vehicles')
+      dbGetAllSafe('accounts'),
+      dbGetAllSafe('transactions'),
+      dbGetAllSafe('categories'),
+      dbGetAllSafe('installments'),
+      dbGetAllSafe('savings_goals'),
+      dbGetAllSafe('debts'),
+      dbGetAllSafe('vehicles')
     ]);
     const catMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
 
@@ -2192,7 +2362,8 @@
 
   /* ==================== 2. TRANSAKSI ==================== */
   async function openTransactionModal(editTx = null) {
-    const [accounts, categories] = await Promise.all([DB.dbGetAll('accounts'), DB.dbGetAll('categories')]);
+    if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menambah/mengubah transaksi.');
+    const [accounts, categories] = await Promise.all([dbGetAllSafe('accounts'), dbGetAllSafe('categories')]);
     const isEdit = Boolean(editTx);
     openModal(`
       <h3 style="margin:0 0 12px;">${isEdit ? 'Edit Transaksi' : 'Tambah Transaksi Baru'}</h3>
@@ -2265,7 +2436,8 @@
       const toAccountId = fd.get('toAccountId');
       if (amount <= 0) { showToast('Nominal harus lebih dari 0.', 'error'); return; }
       if (type === 'transfer' && accountId === toAccountId) {
-        showToast('Akun sumber dan tujuan tidak boleh sama.', 'error'); return; }
+        showToast('Akun sumber dan tujuan tidak boleh sama.', 'error'); return;
+      }
 
       if (isEdit) await applyTxBalanceEffect(editTx, true);
 
@@ -2280,7 +2452,7 @@
         note: String(fd.get('note') || '').trim(),
         createdAt: editTx?.createdAt || new Date().toISOString()
       };
-      await DB.dbPut('transactions', tx);
+      await dbPutSafe('transactions', tx);
       await applyTxBalanceEffect(tx, false);
       closeModal();
       triggerSuccessFeedback(tx.type === 'income');
@@ -2291,27 +2463,28 @@
   }
 
   async function applyTxBalanceEffect(tx, revert = false) {
+    if (IS_DEMO_MODE) return;
     const sign = revert ? -1 : 1;
     const amt = toIntRupiah(tx.amount);
-    const acc = await DB.dbGet('accounts', tx.accountId);
+    const acc = await dbGetSafe('accounts', tx.accountId);
     if (acc) {
       if (tx.type === 'income') acc.balance = toIntRupiah(acc.balance) + sign * amt;
       else if (tx.type === 'expense') acc.balance = toIntRupiah(acc.balance) - sign * amt;
       else if (tx.type === 'transfer') acc.balance = toIntRupiah(acc.balance) - sign * amt;
-      await DB.dbPut('accounts', acc);
+      await dbPutSafe('accounts', acc);
     }
     if (tx.type === 'transfer' && tx.toAccountId) {
-      const toAcc = await DB.dbGet('accounts', tx.toAccountId);
+      const toAcc = await dbGetSafe('accounts', tx.toAccountId);
       if (toAcc) {
         toAcc.balance = toIntRupiah(toAcc.balance) + sign * amt;
-        await DB.dbPut('accounts', toAcc);
+        await dbPutSafe('accounts', toAcc);
       }
     }
   }
 
   async function renderTransactions() {
     const [transactions, accounts, categories] = await Promise.all([
-      DB.dbGetAll('transactions'), DB.dbGetAll('accounts'), DB.dbGetAll('categories')
+      dbGetAllSafe('transactions'), dbGetAllSafe('accounts'), dbGetAllSafe('categories')
     ]);
     const accMap = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
     const catMap = Object.fromEntries(categories.map((c) => [c.id, c.name]));
@@ -2363,15 +2536,17 @@
       `).join('') : `<tr><td colspan="7" class="empty-state">Tidak ada transaksi ditemukan.</td></tr>`;
 
       document.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+        if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mengedit transaksi.');
         const tx = transactions.find((x) => x.id === b.dataset.edit);
         if (tx) openTransactionModal(tx);
       }));
       document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+        if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menghapus transaksi.');
         if (!confirm('Hapus transaksi ini? Saldo akun akan dikembalikan otomatis.')) return;
         const tx = transactions.find((x) => x.id === b.dataset.del);
         if (tx) {
           await applyTxBalanceEffect(tx, true);
-          await DB.dbDelete('transactions', tx.id);
+          await dbDeleteSafe('transactions', tx.id);
           showToast('Transaksi dihapus.', 'success');
           await refreshNotifications(false);
           renderTransactions();
@@ -2387,7 +2562,7 @@
 
   /* ==================== 3. AKUN & DOMPET ==================== */
   async function renderAccounts() {
-    const accounts = await DB.dbGetAll('accounts');
+    const accounts = await dbGetAllSafe('accounts');
     document.getElementById('page-content').innerHTML = `
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin:0 0 10px; font-size:15px;">Tambah Akun Baru</h3>
@@ -2414,8 +2589,9 @@
     `;
     document.getElementById('acc-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menambah akun.');
       const fd = new FormData(e.target);
-      await DB.dbPut('accounts', {
+      await dbPutSafe('accounts', {
         id: uid('acc'), name: String(fd.get('name')).trim(), type: fd.get('type'),
         balance: toIntRupiah(fd.get('balance')), note: String(fd.get('note') || '').trim(),
         createdAt: new Date().toISOString()
@@ -2424,15 +2600,16 @@
       renderAccounts();
     });
     document.querySelectorAll('[data-del-acc]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menghapus akun.');
       if (!confirm('Hapus akun ini?')) return;
-      await DB.dbDelete('accounts', b.dataset.delAcc);
+      await dbDeleteSafe('accounts', b.dataset.delAcc);
       renderAccounts();
     }));
   }
 
   /* ==================== 4. CICILAN ==================== */
   async function renderInstallments() {
-    const items = await DB.dbGetAll('installments');
+    const items = await dbGetAllSafe('installments');
     document.getElementById('page-content').innerHTML = `
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin:0 0 10px;">Tambah Cicilan</h3>
@@ -2469,9 +2646,10 @@
     `;
     document.getElementById('inst-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menambah cicilan.');
       const fd = new FormData(e.target);
       const total = toIntRupiah(fd.get('total'));
-      await DB.dbPut('installments', {
+      await dbPutSafe('installments', {
         id: uid('inst'), name: String(fd.get('name')).trim(), provider: String(fd.get('provider') || '').trim(),
         totalAmount: total, remainingAmount: total, monthlyAmount: toIntRupiah(fd.get('monthly')),
         dueDate: fd.get('dueDate'), status: 'active'
@@ -2481,20 +2659,22 @@
       renderInstallments();
     });
     document.querySelectorAll('[data-pay-inst]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat membayar cicilan.');
       const it = items.find((x) => x.id === b.dataset.payInst);
       if (!it) return;
       const pay = Math.min(toIntRupiah(it.monthlyAmount), toIntRupiah(it.remainingAmount));
       it.remainingAmount = Math.max(0, toIntRupiah(it.remainingAmount) - pay);
       it.status = it.remainingAmount === 0 ? 'paid' : 'active';
-      await DB.dbPut('installments', it);
+      await dbPutSafe('installments', it);
       triggerSuccessFeedback(it.status === 'paid');
       showToast(`Pembayaran ${formatRp(pay)} tercatat.`, 'success');
       await refreshNotifications(false);
       renderInstallments();
     }));
     document.querySelectorAll('[data-del-inst]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menghapus cicilan.');
       if (!confirm('Hapus data cicilan ini?')) return;
-      await DB.dbDelete('installments', b.dataset.delInst);
+      await dbDeleteSafe('installments', b.dataset.delInst);
       await refreshNotifications(false);
       renderInstallments();
     }));
@@ -2502,7 +2682,7 @@
 
   /* ==================== 5. KENDARAAN & SERVIS ==================== */
   async function renderVehicles() {
-    const vehicles = await DB.dbGetAll('vehicles');
+    const vehicles = await dbGetAllSafe('vehicles');
     document.getElementById('page-content').innerHTML = `
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin:0 0 10px;">Tambah Kendaraan & Jadwal Servis</h3>
@@ -2537,8 +2717,9 @@
     `;
     document.getElementById('veh-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menambah kendaraan.');
       const fd = new FormData(e.target);
-      await DB.dbPut('vehicles', {
+      await dbPutSafe('vehicles', {
         id: uid('veh'), name: String(fd.get('name')).trim(), plate: String(fd.get('plate') || '').trim(),
         km: toIntRupiah(fd.get('km')), nextKm: toIntRupiah(fd.get('nextKm')), nextDate: fd.get('nextDate')
       });
@@ -2547,18 +2728,20 @@
       renderVehicles();
     });
     document.querySelectorAll('[data-upd-km]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mengubah KM.');
       const v = vehicles.find((x) => x.id === b.dataset.updKm);
       if (!v) return;
       const val = prompt(`Masukkan kilometer terbaru untuk ${v.name}:`, v.km);
       if (val === null) return;
       v.km = toIntRupiah(val);
-      await DB.dbPut('vehicles', v);
+      await dbPutSafe('vehicles', v);
       await refreshNotifications(false);
       renderVehicles();
     }));
     document.querySelectorAll('[data-del-veh]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menghapus kendaraan.');
       if (!confirm('Hapus kendaraan ini?')) return;
-      await DB.dbDelete('vehicles', b.dataset.delVeh);
+      await dbDeleteSafe('vehicles', b.dataset.delVeh);
       await refreshNotifications(false);
       renderVehicles();
     }));
@@ -2566,7 +2749,7 @@
 
   /* ==================== 6. TABUNGAN ==================== */
   async function renderSavings() {
-    const goals = await DB.dbGetAll('savings_goals');
+    const goals = await dbGetAllSafe('savings_goals');
     document.getElementById('page-content').innerHTML = `
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin:0 0 10px;">Tambah Target Tabungan</h3>
@@ -2598,8 +2781,9 @@
     `;
     document.getElementById('sav-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat membuat target tabungan.');
       const fd = new FormData(e.target);
-      await DB.dbPut('savings_goals', {
+      await dbPutSafe('savings_goals', {
         id: uid('sav'), name: String(fd.get('name')).trim(),
         targetAmount: toIntRupiah(fd.get('target')), currentAmount: toIntRupiah(fd.get('current')),
         targetDate: fd.get('targetDate') || null
@@ -2607,24 +2791,26 @@
       renderSavings();
     });
     document.querySelectorAll('[data-add-sav]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menambah dana tabungan.');
       const g = goals.find((x) => x.id === b.dataset.addSav);
       const val = prompt(`Tambah saldo untuk ${g.name} (Rp):`, '100000');
       if (!val) return;
       g.currentAmount = toIntRupiah(g.currentAmount) + toIntRupiah(val);
-      await DB.dbPut('savings_goals', g);
+      await dbPutSafe('savings_goals', g);
       triggerSuccessFeedback(g.currentAmount >= g.targetAmount);
       renderSavings();
     }));
     document.querySelectorAll('[data-del-sav]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menghapus target tabungan.');
       if (!confirm('Hapus target ini?')) return;
-      await DB.dbDelete('savings_goals', b.dataset.delSav);
+      await dbDeleteSafe('savings_goals', b.dataset.delSav);
       renderSavings();
     }));
   }
 
   /* ==================== 7. UTANG & PIUTANG ==================== */
   async function renderDebts() {
-    const items = await DB.dbGetAll('debts');
+    const items = await dbGetAllSafe('debts');
     document.getElementById('page-content').innerHTML = `
       <div class="card" style="margin-bottom:14px;">
         <h3 style="margin:0 0 10px;">Catat Utang / Piutang</h3>
@@ -2659,9 +2845,10 @@
     `;
     document.getElementById('debt-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mencatat utang/piutang.');
       const fd = new FormData(e.target);
       const amt = toIntRupiah(fd.get('amount'));
-      await DB.dbPut('debts', {
+      await dbPutSafe('debts', {
         id: uid('debt'), kind: fd.get('kind'), party: String(fd.get('party')).trim(),
         totalAmount: amt, remainingAmount: amt, dueDate: fd.get('dueDate'), status: 'active'
       });
@@ -2669,16 +2856,18 @@
       renderDebts();
     });
     document.querySelectorAll('[data-pay-debt]').forEach((b) => b.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat melunasi utang/piutang.');
       const d = items.find((x) => x.id === b.dataset.payDebt);
       if (!d) return;
       d.remainingAmount = 0; d.status = 'paid';
-      await DB.dbPut('debts', d);
+      await dbPutSafe('debts', d);
       triggerSuccessFeedback(true);
       await refreshNotifications(false);
       renderDebts();
     }));
     document.querySelectorAll('[data-del-debt]').forEach((b) => b.addEventListener('click', async () => {
-      await DB.dbDelete('debts', b.dataset.delDebt);
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menghapus utang/piutang.');
+      await dbDeleteSafe('debts', b.dataset.delDebt);
       await refreshNotifications(false);
       renderDebts();
     }));
@@ -2687,7 +2876,7 @@
   /* ==================== 8. ANGGARAN ==================== */
   async function renderBudgets() {
     const month = getCurrentMonthISO();
-    const [budgets, cats, txs] = await Promise.all([DB.dbGetAll('budgets'), DB.dbGetAll('categories'), DB.dbGetAll('transactions')]);
+    const [budgets, cats, txs] = await Promise.all([dbGetAllSafe('budgets'), dbGetAllSafe('categories'), dbGetAllSafe('transactions')]);
     const expCats = cats.filter((c) => c.type === 'expense');
     const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
 
@@ -2727,9 +2916,10 @@
     `;
     document.getElementById('bud-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat menyimpan anggaran.');
       const fd = new FormData(e.target);
       const catId = fd.get('categoryId');
-      await DB.dbPut('budgets', { id: `bud-${month}-${catId}`, month, categoryId: catId, limitAmount: toIntRupiah(fd.get('limitAmount')) });
+      await dbPutSafe('budgets', { id: `bud-${month}-${catId}`, month, categoryId: catId, limitAmount: toIntRupiah(fd.get('limitAmount')) });
       showToast('Anggaran disimpan.', 'success');
       await refreshNotifications(false);
       renderBudgets();
@@ -2738,7 +2928,7 @@
 
   /* ==================== 9. KALENDER ==================== */
   async function renderCalendar() {
-    const [installments, vehicles, debts] = await Promise.all([DB.dbGetAll('installments'), DB.dbGetAll('vehicles'), DB.dbGetAll('debts')]);
+    const [installments, vehicles, debts] = await Promise.all([dbGetAllSafe('installments'), dbGetAllSafe('vehicles'), dbGetAllSafe('debts')]);
     const events = [
       ...installments.filter((i) => i.status !== 'paid').map((i) => ({ date: i.dueDate, type: 'Cicilan', label: `${i.name} (${formatRp(i.monthlyAmount)})` })),
       ...vehicles.filter((v) => v.nextDate).map((v) => ({ date: v.nextDate, type: 'Servis', label: `Servis ${v.name}` })),
@@ -2783,7 +2973,7 @@
     const drawChat = () => {
       const box = document.getElementById('ai-chat-box');
       if (!aiChatHistory.length) {
-        box.innerHTML = `<div class="empty-state">Mulai percakapan dengan Asisten Gemini AI. Pertanyaan akan dianalisis berdasarkan data aktual di perangkat Anda (tanpa PIN).</div>`;
+        box.innerHTML = `<div class="empty-state">${IS_DEMO_MODE ? 'Asisten AI dinonaktifkan dalam Mode Demo (Read-Only).' : 'Mulai percakapan dengan Asisten Gemini AI. Pertanyaan akan dianalisis berdasarkan data aktual di perangkat Anda (tanpa PIN).'}</div>`;
         return;
       }
       box.innerHTML = aiChatHistory.map((m) => {
@@ -2795,12 +2985,13 @@
     drawChat();
 
     const sendMsg = async (text) => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Asisten AI dinonaktifkan dalam Mode Demo.');
       const clean = text.trim();
       if (!clean) return;
       const sendBtn = document.getElementById('ai-send');
       const userMsg = { id: uid('ai'), role: 'user', text: clean, createdAt: new Date().toISOString() };
       aiChatHistory.push(userMsg);
-      await DB.dbPut('ai_history', userMsg);
+      await dbPutSafe('ai_history', userMsg);
       drawChat();
       sendBtn.disabled = true; sendBtn.textContent = '...';
 
@@ -2809,7 +3000,7 @@
         const cleanReply = sanitizeAIText(res?.reply ?? res);
         const modelMsg = { id: uid('ai'), role: 'model', text: cleanReply, createdAt: new Date().toISOString() };
         aiChatHistory.push(modelMsg);
-        await DB.dbPut('ai_history', modelMsg);
+        await dbPutSafe('ai_history', modelMsg);
       } catch (err) {
         const errMsg = { id: uid('ai'), role: 'model', text: `⚠️ ${sanitizeAIText(err.message)}`, createdAt: new Date().toISOString() };
         aiChatHistory.push(errMsg);
@@ -2828,8 +3019,9 @@
     });
     document.querySelectorAll('[data-qp]').forEach((b) => b.addEventListener('click', () => sendMsg(b.dataset.qp)));
     document.getElementById('ai-clear').addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only).');
       if (!confirm('Hapus semua riwayat chat AI?')) return;
-      await DB.dbClear('ai_history');
+      await dbClearSafe('ai_history');
       aiChatHistory = [];
       drawChat();
     });
@@ -3155,6 +3347,7 @@
     `;
     document.getElementById('pdf-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Unduh PDF dinonaktifkan dalam Mode Demo (Read-Only).');
       const fd = new FormData(e.target);
       const from = String(fd.get('from') || '');
       const to = String(fd.get('to') || '');
@@ -3164,9 +3357,9 @@
       }
 
       const [txs, cats, accounts] = await Promise.all([
-        DB.dbGetAll('transactions'),
-        DB.dbGetAll('categories'),
-        DB.dbGetAll('accounts')
+        dbGetAllSafe('transactions'),
+        dbGetAllSafe('categories'),
+        dbGetAllSafe('accounts')
       ]);
       const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
       const accMap = Object.fromEntries(accounts.map((a) => [a.id, a.name]));
@@ -3214,10 +3407,10 @@
   /* ==================== 12. PROFIL (EX-PENGATURAN) ==================== */
   async function renderSettings() {
     const [endpoint, profile, accounts, txs] = await Promise.all([
-      AI.getAIEndpoint(),
+      IS_DEMO_MODE ? Promise.resolve('') : AI.getAIEndpoint(),
       getUserProfile(),
-      DB.dbGetAll('accounts'),
-      DB.dbGetAll('transactions')
+      dbGetAllSafe('accounts'),
+      dbGetAllSafe('transactions')
     ]);
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
     const initials = getProfileInitials(profile.name);
@@ -3272,7 +3465,7 @@
             <button class="btn btn-primary btn-sm" id="btn-save-ai">Simpan</button>
             <button class="btn btn-info btn-sm" id="btn-test-ai">Uji Koneksi</button>
           </div>
-          <div id="ai-status" style="font-size:12.5px; font-weight:700;">Status: Belum diuji</div>
+          <div id="ai-status" style="font-size:12.5px; font-weight:700;">Status: ${IS_DEMO_MODE ? 'Dinonaktifkan di Mode Demo' : 'Belum diuji'}</div>
         </div>
 
         <div class="card">
@@ -3296,6 +3489,7 @@
     let pendingAvatar = profile.avatarDataUrl || '';
 
     document.getElementById('inp-profile-avatar')?.addEventListener('change', async (e) => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mengubah foto profil.');
       const file = e.target.files?.[0];
       if (!file) return;
       try {
@@ -3312,6 +3506,7 @@
     });
 
     document.getElementById('btn-remove-avatar')?.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only).');
       const current = await getUserProfile();
       await saveUserProfile({ ...current, avatarDataUrl: '' });
       pendingAvatar = '';
@@ -3323,6 +3518,7 @@
 
     document.getElementById('profile-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mengubah profil.');
       const fd = new FormData(e.target);
       const current = await getUserProfile();
       await saveUserProfile({
@@ -3340,10 +3536,12 @@
     });
 
     document.getElementById('btn-save-ai').addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only).');
       await AI.setAIEndpoint(document.getElementById('set-ai-url').value);
       showToast('Endpoint AI disimpan.', 'success');
     });
     document.getElementById('btn-test-ai').addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Uji koneksi AI dinonaktifkan di Mode Demo.');
       const statusEl = document.getElementById('ai-status');
       statusEl.textContent = 'Menguji koneksi...';
       const res = await AI.testAIConnection(document.getElementById('set-ai-url').value);
@@ -3352,6 +3550,7 @@
     });
     document.getElementById('pin-change-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mengubah PIN.');
       try {
         await SEC.setPin(new FormData(e.target).get('newPin'));
         e.target.reset();
@@ -3361,11 +3560,13 @@
       }
     });
     document.getElementById('btn-export-json').addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Export JSON dinonaktifkan di Mode Demo.');
       const dump = await DB.exportAllData();
       downloadFile(`ian-finance-backup-${getTodayISO()}.json`, JSON.stringify(dump, null, 2));
       showToast('Backup JSON berhasil diunduh.', 'success');
     });
     document.getElementById('inp-import-json').addEventListener('change', async (e) => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Import JSON dinonaktifkan di Mode Demo.');
       const file = e.target.files?.[0];
       if (!file) return;
       if (!confirm('Menimpa data saat ini dengan file backup? (PIN tidak akan tertimpa)')) return;
