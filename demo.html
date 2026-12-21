@@ -41,14 +41,15 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 32px 16px 48px;
+      padding: 28px 10px 44px;
       overflow-x: hidden;
     }
 
     .header {
       text-align: center;
       max-width: 640px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
+      padding: 0 8px;
     }
 
     .badge-top {
@@ -82,22 +83,30 @@
       font-weight: 500;
     }
 
-    /* Stage iPhone + 4 Floating Cards */
+    /* Stage iPhone + 4 Floating Cards melayang di samping kiri & kanan */
     .stage {
       position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
       width: 100%;
-      max-width: 1040px;
+      max-width: 1080px;
       margin: 6px 0 26px;
+      padding: 0 6px;
+    }
+
+    .stage-anchor {
+      position: relative;
+      width: var(--frame-w);
+      height: var(--frame-h);
+      flex-shrink: 0;
     }
 
     /* Bingkai iPhone Neo-Brutalist bersih */
     .iphone-frame {
       position: relative;
-      width: var(--frame-w);
-      height: var(--frame-h);
+      width: 100%;
+      height: 100%;
       padding: 12px;
       border-radius: 50px;
       background: #1e1b2e;
@@ -108,7 +117,6 @@
       z-index: 2;
       display: flex;
       flex-direction: column;
-      flex-shrink: 0;
     }
 
     .iphone-screen {
@@ -124,13 +132,13 @@
 
     /* Status bar iPhone real-time: Jam | Dynamic Island | Sinyal, Wi-Fi, Baterai */
     .iphone-statusbar {
-      height: 38px;
+      height: 36px;
       flex-shrink: 0;
       background: var(--surface);
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      padding: 0 14px;
+      padding: 0 12px;
       position: relative;
       border-bottom: 1.5px solid rgba(30, 27, 46, 0.08);
       z-index: 3;
@@ -138,7 +146,7 @@
     }
 
     .status-time {
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 800;
       color: var(--ink);
       letter-spacing: -0.01em;
@@ -148,21 +156,21 @@
     }
 
     .dynamic-island {
-      width: 86px;
-      height: 22px;
+      width: 78px;
+      height: 20px;
       background: #111018;
       border-radius: 999px;
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      padding-right: 7px;
+      padding-right: 6px;
       justify-self: center;
     }
 
     .dynamic-island::after {
       content: "";
-      width: 7px;
-      height: 7px;
+      width: 6.5px;
+      height: 6.5px;
       border-radius: 50%;
       background: #27253a;
       box-shadow: inset 0 0 2px #60a5fa;
@@ -172,13 +180,13 @@
       justify-self: end;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       color: var(--ink);
       white-space: nowrap;
     }
 
     .status-net-label {
-      font-size: 9px;
+      font-size: 8.5px;
       font-weight: 800;
       letter-spacing: -0.02em;
       line-height: 1;
@@ -191,7 +199,7 @@
     }
 
     .status-bat-pct {
-      font-size: 9.5px;
+      font-size: 9px;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       line-height: 1;
@@ -226,7 +234,7 @@
 
     /* Home indicator bar */
     .iphone-homebar {
-      height: 16px;
+      height: 15px;
       flex-shrink: 0;
       background: var(--surface);
       display: flex;
@@ -237,76 +245,74 @@
     }
 
     .iphone-homebar span {
-      width: 112px;
+      width: 96px;
       height: 4px;
       border-radius: 999px;
       background: var(--ink);
       opacity: 0.28;
     }
 
-    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism — Satu Kartu Bergerak Halus */
-    .float-layer {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 3;
-    }
-
+    /* 4 Floating Cards bergaya Playful Soft Neo-Brutalism — terpasang tepat di samping iPhone */
     .float-card {
       position: absolute;
       display: flex;
       align-items: center;
-      gap: 11px;
-      padding: 12px 14px;
-      border-radius: 18px;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: 17px;
       border: var(--border);
       box-shadow: var(--shadow);
-      width: 246px;
-      pointer-events: auto;
+      width: 232px;
+      z-index: 4;
       cursor: default;
       will-change: transform, box-shadow;
       transition: transform 240ms var(--ease-spring), box-shadow 240ms var(--ease-smooth);
     }
 
-    .float-card.c1 {
-      left: 14px;
-      top: 110px;
-      background: var(--card-mint);
-      animation:
-        cardEnter 560ms var(--ease-smooth) 60ms backwards,
-        cardDriftA 4.6s ease-in-out 0.6s infinite;
-    }
-
-    .float-card.c2 {
-      left: 14px;
-      bottom: 130px;
-      background: var(--card-yellow);
-      animation:
-        cardEnter 560ms var(--ease-smooth) 160ms backwards,
-        cardDriftB 5.1s ease-in-out 0.9s infinite;
-    }
-
-    .float-card.c3 {
-      right: 14px;
-      top: 130px;
+    /* Posisi sesuai tanda merah:
+       - Kanan atas: Asisten Keuangan AI
+       - Kiri tengah: Scan Struk Otomatis
+       - Kanan bawah: PIN & Local DB
+       - Kiri bawah: Cicilan & Servis */
+    .float-card.pos-rt {
+      left: calc(100% + 18px);
+      top: 14%;
       background: var(--card-lavender);
       animation:
-        cardEnter 560ms var(--ease-smooth) 260ms backwards,
-        cardDriftB 4.8s ease-in-out 1.2s infinite;
+        cardEnter 560ms var(--ease-smooth) 100ms backwards,
+        cardDriftB 4.8s ease-in-out 0.8s infinite;
     }
 
-    .float-card.c4 {
-      right: 14px;
-      bottom: 110px;
+    .float-card.pos-lm {
+      right: calc(100% + 18px);
+      top: 39%;
+      background: var(--card-mint);
+      animation:
+        cardEnter 560ms var(--ease-smooth) 180ms backwards,
+        cardDriftA 4.6s ease-in-out 1.0s infinite;
+    }
+
+    .float-card.pos-rb {
+      left: calc(100% + 18px);
+      top: 63%;
       background: var(--card-blue);
       animation:
-        cardEnter 560ms var(--ease-smooth) 360ms backwards,
-        cardDriftA 5.4s ease-in-out 1.5s infinite;
+        cardEnter 560ms var(--ease-smooth) 260ms backwards,
+        cardDriftA 5.2s ease-in-out 1.3s infinite;
+    }
+
+    .float-card.pos-lb {
+      right: calc(100% + 18px);
+      top: 74%;
+      background: var(--card-yellow);
+      animation:
+        cardEnter 560ms var(--ease-smooth) 340ms backwards,
+        cardDriftB 5.0s ease-in-out 1.6s infinite;
     }
 
     .float-card:hover {
       animation-play-state: paused;
-      transform: translateY(-6px) rotate(-0.6deg) scale(1.02);
+      transform: translateY(-6px) rotate(-0.6deg) scale(1.03);
       box-shadow: 7px 7px 0 var(--ink);
     }
 
@@ -319,7 +325,7 @@
     @keyframes cardEnter {
       0% {
         opacity: 0;
-        transform: translateY(16px) scale(0.96);
+        transform: translateY(14px) scale(0.94);
       }
       100% {
         opacity: 1;
@@ -332,7 +338,7 @@
         transform: translate3d(0, 0px, 0) rotate(0deg);
       }
       50% {
-        transform: translate3d(0, -6px, 0) rotate(-0.7deg);
+        transform: translate3d(0, -6px, 0) rotate(-0.8deg);
       }
     }
 
@@ -341,45 +347,46 @@
         transform: translate3d(0, 0px, 0) rotate(0deg);
       }
       50% {
-        transform: translate3d(0, -5px, 0) rotate(0.7deg);
+        transform: translate3d(0, -5px, 0) rotate(0.8deg);
       }
     }
 
     .icon-box {
-      width: 40px;
-      height: 40px;
+      width: 38px;
+      height: 38px;
       border-radius: 12px;
       background: var(--surface);
       border: 2.5px solid var(--ink);
       display: grid;
       place-items: center;
-      font-size: 18px;
+      font-size: 17px;
       flex-shrink: 0;
       box-shadow: 2px 2px 0 var(--ink);
     }
 
     .float-label {
-      font-size: 9.5px;
+      font-size: 9px;
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #46415c;
       margin-bottom: 2px;
+      line-height: 1.1;
     }
 
     .float-title {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 800;
       color: var(--ink);
-      line-height: 1.25;
+      line-height: 1.2;
     }
 
     .float-sub {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
       color: #46415c;
       margin-top: 2px;
-      line-height: 1.3;
+      line-height: 1.25;
     }
 
     /* Action Buttons */
@@ -424,108 +431,154 @@
       background: var(--card-pink);
     }
 
-    /* Responsive Mobile: 4 kartu grid 2x2 — SATU KARTU tetap bergerak halus */
-    @media (max-width: 960px) {
+    /* Tablet: perkecil sedikit jarak & lebar kartu */
+    @media (max-width: 920px) {
       :root {
-        --frame-w: 336px;
-        --frame-h: 690px;
-        --scale: 0.76; /* (336 - 24 - 8) / 400 */
-      }
-
-      body {
-        padding: 24px 12px 40px;
-      }
-
-      .header h1 {
-        font-size: 28px;
-      }
-
-      .stage {
-        flex-direction: column;
-        gap: 18px;
-      }
-
-      .float-layer {
-        position: static !important;
-        inset: auto !important;
-        display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-        width: 100%;
-        max-width: 356px;
-        margin: 0 auto;
-        pointer-events: auto;
-        z-index: 4;
+        --frame-w: 310px;
+        --frame-h: 640px;
+        --scale: 0.70; /* (310 - 24 - 8) / 400 */
       }
 
       .float-card {
-        position: static !important;
-        width: 100% !important;
-        padding: 10px 10px;
+        width: 176px;
+        padding: 9px 10px;
         gap: 8px;
-        box-shadow: 3.5px 3.5px 0 var(--ink);
-        border-width: 2.5px;
-        border-radius: 15px;
       }
 
-      .float-card.c1 {
-        animation:
-          cardEnter 520ms var(--ease-smooth) 60ms backwards,
-          cardDriftMobileA 4.4s ease-in-out 0.6s infinite;
+      .float-card.pos-rt,
+      .float-card.pos-rb {
+        left: calc(100% + 12px);
       }
 
-      .float-card.c2 {
-        animation:
-          cardEnter 520ms var(--ease-smooth) 140ms backwards,
-          cardDriftMobileB 4.8s ease-in-out 0.9s infinite;
+      .float-card.pos-lm,
+      .float-card.pos-lb {
+        right: calc(100% + 12px);
       }
 
-      .float-card.c3 {
-        animation:
-          cardEnter 520ms var(--ease-smooth) 220ms backwards,
-          cardDriftMobileB 4.6s ease-in-out 1.2s infinite;
+      .float-sub {
+        display: none;
+      }
+    }
+
+    /* Layar HP: tetap melayang di samping kiri & kanan iPhone TANPA menutupi dashboard */
+    @media (max-width: 720px) {
+      :root {
+        --frame-w: 228px;
+        --frame-h: 492px;
+        --scale: 0.505; /* (228 - 20 - 6) / 400 */
       }
 
-      .float-card.c4 {
-        animation:
-          cardEnter 520ms var(--ease-smooth) 300ms backwards,
-          cardDriftMobileA 5.0s ease-in-out 1.5s infinite;
+      body {
+        padding: 20px 6px 36px;
       }
 
-      @keyframes cardDriftMobileA {
-        0%, 100% { transform: translate3d(0, 0px, 0) rotate(0deg); }
-        50% { transform: translate3d(0, -4px, 0) rotate(-0.6deg); }
+      .header h1 {
+        font-size: 26px;
       }
 
-      @keyframes cardDriftMobileB {
-        0%, 100% { transform: translate3d(0, 0px, 0) rotate(0deg); }
-        50% { transform: translate3d(0, -3.5px, 0) rotate(0.6deg); }
+      .header p {
+        font-size: 13px;
       }
 
-      .float-card:active {
-        animation-play-state: paused;
-        transform: translate(2px, 2px) scale(0.97);
-        box-shadow: 1.5px 1.5px 0 var(--ink);
+      .iphone-frame {
+        padding: 9px;
+        border-radius: 36px;
+        border-width: 3px;
       }
+
+      .iphone-screen {
+        border-radius: 27px;
+      }
+
+      .iphone-statusbar {
+        height: 28px;
+        padding: 0 8px;
+      }
+
+      .status-time {
+        font-size: 9px;
+      }
+
+      .dynamic-island {
+        width: 52px;
+        height: 14px;
+        padding-right: 4px;
+      }
+
+      .dynamic-island::after {
+        width: 4.5px;
+        height: 4.5px;
+      }
+
+      .status-bat-pct,
+      .status-net-label {
+        font-size: 7.5px;
+      }
+
+      .iphone-homebar {
+        height: 12px;
+      }
+
+      .iphone-homebar span {
+        width: 68px;
+        height: 3px;
+      }
+
+      .float-card {
+        width: calc((100vw - var(--frame-w) - 24px) / 2);
+        min-width: 76px;
+        max-width: 118px;
+        padding: 7px 6px;
+        gap: 5px;
+        flex-direction: column;
+        text-align: center;
+        border-width: 2.2px;
+        border-radius: 13px;
+        box-shadow: 2.5px 2.5px 0 var(--ink);
+      }
+
+      .float-card.pos-rt,
+      .float-card.pos-rb {
+        left: calc(100% + 7px);
+      }
+
+      .float-card.pos-lm,
+      .float-card.pos-lb {
+        right: calc(100% + 7px);
+      }
+
+      .float-card.pos-rt { top: 13%; }
+      .float-card.pos-lm { top: 38%; }
+      .float-card.pos-rb { top: 61%; }
+      .float-card.pos-lb { top: 73%; }
 
       .icon-box {
-        width: 32px;
-        height: 32px;
-        font-size: 15px;
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
         border-width: 2px;
+        font-size: 13px;
         box-shadow: 1.5px 1.5px 0 var(--ink);
       }
 
       .float-label {
-        font-size: 8.5px;
+        font-size: 6.5px;
+        letter-spacing: 0.04em;
+        margin-bottom: 1px;
       }
 
       .float-title {
-        font-size: 11.5px;
+        font-size: 9.5px;
+        line-height: 1.15;
       }
 
       .float-sub {
-        font-size: 9.5px;
+        display: none;
+      }
+
+      .btn {
+        font-size: 12.5px;
+        padding: 9px 14px;
       }
     }
 
@@ -547,53 +600,35 @@
   </header>
 
   <main class="stage">
-    <div class="iphone-frame">
-      <div class="iphone-screen">
-        <div class="iphone-statusbar">
-          <span class="status-time" id="demo-status-time">--.--</span>
-          <div class="dynamic-island"></div>
-          <div class="status-icons" aria-live="polite">
-            <span class="status-net-label" id="demo-net-label"></span>
-            <span id="demo-signal-icon" title="Status Sinyal"></span>
-            <span id="demo-wifi-icon" title="Status Wi-Fi"></span>
-            <span class="status-bat-wrap" id="demo-battery-wrap" title="Status Baterai">
-              <span class="status-bat-pct" id="demo-battery-pct"></span>
-              <span id="demo-battery-icon"></span>
-            </span>
+    <div class="stage-anchor">
+      <div class="iphone-frame">
+        <div class="iphone-screen">
+          <div class="iphone-statusbar">
+            <span class="status-time" id="demo-status-time">--.--</span>
+            <div class="dynamic-island"></div>
+            <div class="status-icons" aria-live="polite">
+              <span class="status-net-label" id="demo-net-label"></span>
+              <span id="demo-signal-icon" title="Status Sinyal"></span>
+              <span id="demo-wifi-icon" title="Status Wi-Fi"></span>
+              <span class="status-bat-wrap" id="demo-battery-wrap" title="Status Baterai">
+                <span class="status-bat-pct" id="demo-battery-pct"></span>
+                <span id="demo-battery-icon"></span>
+              </span>
+            </div>
           </div>
-        </div>
-        <div class="iframe-wrap">
-          <iframe
-            src="./index.html?demo=1"
-            title="IAN Finance Live Demo Dashboard"
-            loading="eager">
-          </iframe>
-        </div>
-        <div class="iphone-homebar"><span></span></div>
-      </div>
-    </div>
-
-    <!-- 4 Floating Fitur Utama -->
-    <section class="float-layer" aria-label="4 Fitur Utama IAN Finance">
-      <div class="float-card c1">
-        <div class="icon-box">📷</div>
-        <div>
-          <div class="float-label">SMART OCR</div>
-          <div class="float-title">Scan Struk Otomatis</div>
-          <div class="float-sub">Auto-input &amp; kategori pintar</div>
+          <div class="iframe-wrap">
+            <iframe
+              src="./index.html?demo=1"
+              title="IAN Finance Live Demo Dashboard"
+              loading="eager">
+            </iframe>
+          </div>
+          <div class="iphone-homebar"><span></span></div>
         </div>
       </div>
 
-      <div class="float-card c2">
-        <div class="icon-box">🔔</div>
-        <div>
-          <div class="float-label">REMINDER</div>
-          <div class="float-title">Cicilan &amp; Servis</div>
-          <div class="float-sub">Pengingat jatuh tempo tepat waktu</div>
-        </div>
-      </div>
-
-      <div class="float-card c3">
+      <!-- 4 Floating Fitur Utama melayang persis di samping kiri & kanan iPhone -->
+      <div class="float-card pos-rt" aria-label="Asisten Keuangan AI">
         <div class="icon-box">🤖</div>
         <div>
           <div class="float-label">AI ASSISTED FINANCE</div>
@@ -602,7 +637,16 @@
         </div>
       </div>
 
-      <div class="float-card c4">
+      <div class="float-card pos-lm" aria-label="Scan Struk Otomatis">
+        <div class="icon-box">📷</div>
+        <div>
+          <div class="float-label">SMART OCR</div>
+          <div class="float-title">Scan Struk Otomatis</div>
+          <div class="float-sub">Auto-input &amp; kategori pintar</div>
+        </div>
+      </div>
+
+      <div class="float-card pos-rb" aria-label="PIN dan Local DB">
         <div class="icon-box">🛡️</div>
         <div>
           <div class="float-label">PROTECTED</div>
@@ -610,7 +654,16 @@
           <div class="float-sub">Aman offline di IndexedDB</div>
         </div>
       </div>
-    </section>
+
+      <div class="float-card pos-lb" aria-label="Cicilan dan Servis">
+        <div class="icon-box">🔔</div>
+        <div>
+          <div class="float-label">REMINDER</div>
+          <div class="float-title">Cicilan &amp; Servis</div>
+          <div class="float-sub">Pengingat jatuh tempo tepat waktu</div>
+        </div>
+      </div>
+    </div>
   </main>
 
   <div class="actions">
@@ -640,7 +693,7 @@
     function renderSignalSvg(bars = 4) {
       const c = (idx) => (idx <= bars ? "currentColor" : "rgba(30,27,46,0.22)");
       return `
-        <svg width="14" height="10" viewBox="0 0 15 11" aria-hidden="true">
+        <svg width="13" height="9" viewBox="0 0 15 11" aria-hidden="true">
           <rect x="0" y="7" width="2.4" height="4" rx="0.7" fill="${c(1)}" />
           <rect x="4" y="5" width="2.4" height="6" rx="0.7" fill="${c(2)}" />
           <rect x="8" y="2.5" width="2.4" height="8.5" rx="0.7" fill="${c(3)}" />
@@ -651,14 +704,14 @@
     function renderWifiSvg(online = true) {
       if (!online) {
         return `
-          <svg width="13" height="10" viewBox="0 0 16 12" fill="none" stroke="rgba(30,27,46,0.28)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <svg width="12" height="9" viewBox="0 0 16 12" fill="none" stroke="rgba(30,27,46,0.28)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
             <path d="M1.5 3.8C5.3 0.6 10.7 0.6 14.5 3.8" />
             <path d="M4.2 6.6C6.4 4.7 9.6 4.7 11.8 6.6" />
             <line x1="2" y1="10.5" x2="14" y2="1.5" stroke="#c92a2a" stroke-width="1.8" />
           </svg>`;
       }
       return `
-        <svg width="13" height="10" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <svg width="12" height="9" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
           <path d="M1.5 3.8C5.3 0.6 10.7 0.6 14.5 3.8" />
           <path d="M4.2 6.6C6.4 4.7 9.6 4.7 11.8 6.6" />
           <circle cx="8" cy="9.6" r="1.2" fill="currentColor" stroke="none" />
@@ -713,7 +766,7 @@
         : "";
 
       return `
-        <svg width="20" height="10" viewBox="0 0 22 11" fill="none" aria-hidden="true">
+        <svg width="18" height="9" viewBox="0 0 22 11" fill="none" aria-hidden="true">
           <rect x="0.8" y="0.8" width="18" height="9.4" rx="2.4" stroke="currentColor" stroke-width="1.5" />
           <rect x="2.8" y="2.8" width="${fillW.toFixed(1)}" height="5.4" rx="1.1" fill="${fillColor}" />
           <path d="M20 3.8V7.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
