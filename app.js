@@ -25,6 +25,7 @@
   let tesseractPromise = null;
   let dockResizeBound = false;
   let deferredInstallPrompt = null;
+  let profileCleanupObserver = null;
 
   let scanStream = null;
   let scanBusy = false;
@@ -40,6 +41,71 @@
     avatarDataUrl: ''
   };
 
+  /* ==================== DETEKSI BROWSER VS APLIKASI (PWA/APK) ==================== */
+  function isRunningAsApp() {
+    const standaloneMedia =
+      window.matchMedia?.('(display-mode: standalone)')?.matches ||
+      window.matchMedia?.('(display-mode: fullscreen)')?.matches ||
+      window.matchMedia?.('(display-mode: minimal-ui)')?.matches;
+    const iosStandalone = window.navigator.standalone === true;
+    const isNativeBridge = Boolean(detectNativeApkBridge());
+    const ua = navigator.userAgent || '';
+    const isAndroidWebView = /;\s*wv\)/i.test(ua) || (/Android/i.test(ua) && /Version\/[\d.]+/i.test(ua));
+    return Boolean(standaloneMedia || iosStandalone || isNativeBridge || isAndroidWebView);
+  }
+
+  /* ==================== DEDUPLICATOR KARTU PROFIL ==================== */
+  function cleanupDuplicateProfileCards() {
+    const root = document.getElementById('page-content');
+    if (!root || currentPage !== 'settings') return;
+
+    // 1. Hapus duplikat kartu "Keamanan Sidik Jari" (sisakan 1 yang pertama saja)
+    const allCards = [...root.querySelectorAll('.card, .bio-profile-card, .app-download-card, section, div')].filter(
+      (el) => el.parentElement === root || el.parentElement?.classList?.contains('two-col')
+    );
+
+    const fingerprintCards = allCards.filter((el) => {
+      const txt = (el.textContent || '').trim();
+      return /keamanan\s*sidik\s*jari/i.test(txt) && /tambah\s*sidik\s*jari/i.test(txt);
+    });
+    if (fingerprintCards.length > 1) {
+      fingerprintCards.slice(1).forEach((el) => el.remove());
+    }
+
+    // 2. Hapus kartu "Login Sidik Jari (Biometrik)" yang ganda/tidak dipakai
+    allCards.forEach((el) => {
+      const txt = (el.textContent || '').trim();
+      if (/login\s*sidik\s*jari\s*\(biometrik\)/i.test(txt)) {
+        el.remove();
+      }
+    });
+
+    // 3. Kartu "Download Aplikasi": sembunyikan total jika sudah dibuka sebagai Aplikasi (PWA/APK)
+    const downloadCards = allCards.filter((el) => {
+      const txt = (el.textContent || '').trim();
+      return /download\s*aplikasi/i.test(txt) && (/install\s*aplikasi/i.test(txt) || /unduh\s*apk/i.test(txt) || /download\s*apk/i.test(txt));
+    });
+
+    if (isRunningAsApp()) {
+      downloadCards.forEach((el) => el.remove());
+    } else if (downloadCards.length > 1) {
+      // Di browser: sisakan 1 saja (hapus yang duplikat)
+      downloadCards.slice(1).forEach((el) => el.remove());
+    }
+  }
+
+  function startProfileCleanupObserver() {
+    const root = document.getElementById('page-content');
+    if (!root) return;
+    if (profileCleanupObserver) profileCleanupObserver.disconnect();
+    profileCleanupObserver = new MutationObserver(() => {
+      if (currentPage === 'settings') {
+        cleanupDuplicateProfileCards();
+      }
+    });
+    profileCleanupObserver.observe(root, { childList: true, subtree: true });
+  }
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
@@ -50,6 +116,7 @@
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     showToast('IAN Finance berhasil di-install!', 'success');
+    if (currentPage === 'settings') cleanupDuplicateProfileCards();
   });
 
   /* ==================== ISOLATED PUBLIC DEMO DATA (READ-ONLY) ==================== */
@@ -195,102 +262,6 @@
       '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
     document.body.prepend(bar);
     document.body.style.paddingTop = '36px';
-  }
-
-  /* ==================== BIOMETRIC (SIDIK JARI) HELPERS ==================== */
-  async function isBiometricSupported() {
-    if (IS_DEMO_MODE) return false;
-    if (typeof SEC?.isBiometricSupported === 'function') {
-      try { return Boolean(await SEC.isBiometricSupported()); } catch (_) {}
-    }
-    if (typeof window.AndroidInterface?.authenticateBiometric === 'function') return true;
-    if (window.PublicKeyCredential && typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
-      try { return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (_) { return false; }
-    }
-    return false;
-  }
-
-  async function isBiometricEnabled() {
-    if (IS_DEMO_MODE) return false;
-    if (typeof SEC?.isBiometricEnabled === 'function') {
-      try { return Boolean(await SEC.isBiometricEnabled()); } catch (_) {}
-    }
-    const saved = (await dbGetSafe('meta', 'bio_enabled_v1'))?.value;
-    return Boolean(saved);
-  }
-
-  async function enrollBiometric() {
-    if (IS_DEMO_MODE) return { ok: false, error: 'Dinonaktifkan di Mode Demo.' };
-    if (typeof SEC?.enrollBiometric === 'function') {
-      return SEC.enrollBiometric();
-    }
-    const supported = await isBiometricSupported();
-    if (!supported) {
-      return { ok: false, error: 'Perangkat ini tidak mendukung sensor sidik jari / WebAuthn.' };
-    }
-    await dbPutSafe('meta', { key: 'bio_enabled_v1', value: true });
-    return { ok: true };
-  }
-
-  async function disableBiometric() {
-    if (IS_DEMO_MODE) return false;
-    if (typeof SEC?.disableBiometric === 'function') {
-      await SEC.disableBiometric();
-    }
-    await dbPutSafe('meta', { key: 'bio_enabled_v1', value: false });
-    return true;
-  }
-
-  async function verifyBiometricUnlock() {
-    if (IS_DEMO_MODE) return { ok: false, error: 'Mode Demo aktif.' };
-    if (typeof SEC?.verifyBiometric === 'function') {
-      return SEC.verifyBiometric();
-    }
-    if (typeof window.AndroidInterface?.authenticateBiometric === 'function') {
-      try {
-        const res = window.AndroidInterface.authenticateBiometric();
-        return { ok: Boolean(res), error: res ? '' : 'Autentikasi sidik jari dibatalkan.' };
-      } catch (e) {
-        return { ok: false, error: e?.message || 'Gagal autentikasi sidik jari.' };
-      }
-    }
-    return { ok: false, error: 'Sensor sidik jari native belum tersedia di browser/WebView ini.' };
-  }
-
-  async function syncPinBiometricButton() {
-    const pinCard = document.querySelector('#pin-screen .pin-card');
-    if (!pinCard) return;
-
-    let wrap = document.getElementById('pin-bio-wrap');
-    const canShow = !IS_DEMO_MODE && !pinSetupMode && (await isBiometricEnabled());
-
-    if (!canShow) {
-      if (wrap) wrap.remove();
-      return;
-    }
-
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.id = 'pin-bio-wrap';
-      wrap.innerHTML = `
-        <div class="bio-divider"><span>ATAU</span></div>
-        <button type="button" class="btn-bio-pin" id="btn-pin-bio">
-          <span aria-hidden="true">🫆</span>
-          <span>Masuk dengan Sidik Jari</span>
-        </button>
-      `;
-      pinCard.appendChild(wrap);
-      wrap.querySelector('#btn-pin-bio')?.addEventListener('click', async () => {
-        const errEl = document.getElementById('pin-error');
-        errEl.textContent = '';
-        const res = await verifyBiometricUnlock();
-        if (res.ok) {
-          unlockApp();
-        } else {
-          errEl.textContent = res.error || 'Sidik jari tidak dikenali.';
-        }
-      });
-    }
   }
 
   /* ==================== SMOOTH NEO-BRUTALIST MOTION ==================== */
@@ -652,6 +623,7 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
+    startProfileCleanupObserver();
     bindGlobalEvents();
 
     if (IS_DEMO_MODE) {
@@ -1967,7 +1939,6 @@
     updatePinDots();
     document.getElementById('pin-screen').classList.remove('hidden');
     document.getElementById('app').classList.add('hidden');
-    await syncPinBiometricButton();
     stopDashboardClock();
     syncScanDockVisibility();
   }
@@ -2132,41 +2103,44 @@
     syncScanDockVisibility();
   }
 
-  /* ==================== TEXT, ANTI-SLOP & MOTION HELPERS ==================== */
+  /* ==================== AI ANTI-SLOP & MOTION HELPERS ==================== */
   function sanitizeAIText(raw) {
-    const slopPhrases = [
-      /^(tentu saja|tentu,|sebagai asisten ai|sebagai model bahasa|dengan senang hati)[,!:\s-]*/i
+    const slopLeadPhrases = [
+      /^(tentu saja|tentu|baik|oke|halo|hai|sebagai asisten ai|sebagai model bahasa|dengan senang hati|berikut adalah|berikut ini|ini dia)[,!:\s-]*/i
     ];
+    const slopTailPhrases = [
+      /\n*(semoga membantu|jika ada pertanyaan lain.*|silakan tanyakan.*|ada lagi yang bisa saya bantu.*)[.!?\s]*$/i
+    ];
+
     let cleaned = String(raw || '')
       .replace(/\*\*/g, '')
+      .replace(/^\s*#{1,6}\s*/gm, '')
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
       .replace(/```[\s\S]*?```/g, (m) => m.replace(/```/g, '').trim())
+      .replace(/_{2,}/g, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-    slopPhrases.forEach((rx) => {
-      cleaned = cleaned.replace(rx, '');
-    });
-    cleaned = cleaned.trim();
+    for (let i = 0; i < 2; i++) {
+      slopLeadPhrases.forEach((rx) => { cleaned = cleaned.replace(rx, '').trim(); });
+    }
+    slopTailPhrases.forEach((rx) => { cleaned = cleaned.replace(rx, '').trim(); });
 
     if (!cleaned) {
-      return 'Maaf, respons AI kosong. Silakan coba lagi dengan pertanyaan yang lebih spesifik.';
+      return 'Maaf, respons AI kosong. Ajukan pertanyaan yang lebih spesifik terkait transaksi atau anggaran.';
     }
 
     const lines = cleaned.split('\n');
+    const seen = new Set();
     const deduped = [];
-    let repeatCount = 0;
     for (const line of lines) {
-      const norm = line.trim();
-      if (deduped.length && deduped[deduped.length - 1].trim() === norm && norm.length > 0) {
-        repeatCount += 1;
-        if (repeatCount >= 1) continue;
-      } else {
-        repeatCount = 0;
-      }
+      const norm = line.trim().toLowerCase();
+      if (norm.length > 18 && seen.has(norm)) continue;
+      if (norm.length > 18) seen.add(norm);
       deduped.push(line);
     }
+
     return deduped.join('\n').trim();
   }
 
@@ -3514,18 +3488,16 @@
 
   /* ==================== 12. PROFIL (EX-PENGATURAN) ==================== */
   async function renderSettings() {
-    const [endpoint, profile, accounts, txs, bioSupported, bioEnabled] = await Promise.all([
+    const [endpoint, profile, accounts, txs] = await Promise.all([
       IS_DEMO_MODE ? Promise.resolve('') : AI.getAIEndpoint(),
       getUserProfile(),
       dbGetAllSafe('accounts'),
-      dbGetAllSafe('transactions'),
-      isBiometricSupported(),
-      isBiometricEnabled()
+      dbGetAllSafe('transactions')
     ]);
     const totalSaldo = accounts.reduce((s, a) => s + toIntRupiah(a.balance), 0);
     const initials = getProfileInitials(profile.name);
     const roleEmailLine = [profile.role, profile.email].filter(Boolean).join(' • ');
-    const isStandalone = window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true;
+    const runningInApp = isRunningAsApp();
 
     document.getElementById('page-content').innerHTML = `
       <div class="card card-lavender" style="margin-bottom:14px;">
@@ -3596,37 +3568,18 @@
         </div>
       </div>
 
-      <div class="bio-profile-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-          <h3 style="margin:0; font-size:15px;">🫆 Login Sidik Jari (Biometrik)</h3>
-          <span class="bio-badge ${bioEnabled ? 'on' : 'off'}">${bioEnabled ? 'AKTIF' : 'NONAKTIF'}</span>
-        </div>
-        <p style="margin:0 0 10px; font-size:12.5px; color:var(--text-muted); line-height:1.45;">
-          ${IS_DEMO_MODE
-            ? 'Fitur sidik jari dinonaktifkan dalam Mode Demo (Read-Only).'
-            : (bioSupported
-              ? 'Aktifkan autentikasi sidik jari agar bisa membuka layar PIN dengan lebih cepat di perangkat yang mendukung.'
-              : 'Perangkat atau WebView saat ini belum melaporkan dukungan sensor sidik jari native.')}
-        </p>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          ${bioEnabled
-            ? `<button type="button" class="btn btn-danger btn-sm" id="btn-bio-disable">Nonaktifkan Sidik Jari</button>`
-            : `<button type="button" class="btn btn-primary btn-sm" id="btn-bio-enable" ${(!bioSupported || IS_DEMO_MODE) ? 'disabled' : ''}>Aktifkan Sidik Jari</button>`
-          }
-        </div>
-      </div>
-
+      ${!runningInApp ? `
       <div class="app-download-card">
         <div class="app-download-head">
           <h3 class="app-download-title">📲 Download Aplikasi</h3>
-          <span class="bio-badge ${isStandalone ? 'on' : 'off'}">${isStandalone ? 'TERINSTALL' : 'WEB / APK'}</span>
+          <span class="bio-badge off">WEB / APK</span>
         </div>
         <p class="app-download-desc">
           Install IAN Finance langsung ke layar utama sebagai aplikasi agar lebih cepat diakses, atau unduh file APK Android.
         </p>
         <div class="app-download-actions">
-          <button type="button" class="btn-install-app" id="btn-install-pwa" ${(!deferredInstallPrompt || isStandalone) ? 'disabled' : ''}>
-            ⬇️ ${isStandalone ? 'Sudah Terinstall' : 'Install Aplikasi'}
+          <button type="button" class="btn-install-app" id="btn-install-pwa" ${!deferredInstallPrompt ? 'disabled' : ''}>
+            ⬇️ Install Aplikasi
           </button>
           <a href="./IAN-Finance.apk" download class="btn-download-apk" id="btn-download-apk">
             🤖 Unduh APK
@@ -3636,7 +3589,12 @@
           Jika tombol Install Aplikasi tidak aktif, gunakan menu browser (⋮) lalu pilih <b>Tambahkan ke layar utama / Install App</b>.
         </p>
       </div>
+      ` : ''}
     `;
+
+    // Bersihkan kartu duplikat dari plugin eksternal bila ada
+    cleanupDuplicateProfileCards();
+    setTimeout(cleanupDuplicateProfileCards, 150);
 
     let pendingAvatar = profile.avatarDataUrl || '';
 
@@ -3730,21 +3688,6 @@
       } catch (err) {
         showToast(`Gagal restore: ${err.message}`, 'error');
       }
-    });
-
-    document.getElementById('btn-bio-enable')?.addEventListener('click', async () => {
-      const res = await enrollBiometric();
-      if (res?.ok) {
-        showToast('Sidik jari berhasil diaktifkan!', 'success');
-        renderSettings();
-      } else {
-        showToast(res?.error || 'Gagal mengaktifkan sidik jari.', 'error');
-      }
-    });
-    document.getElementById('btn-bio-disable')?.addEventListener('click', async () => {
-      await disableBiometric();
-      showToast('Sidik jari dinonaktifkan.', 'success');
-      renderSettings();
     });
 
     document.getElementById('btn-install-pwa')?.addEventListener('click', async () => {
