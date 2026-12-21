@@ -968,13 +968,14 @@
       }
     }
 
-    // 4. KUNCI DEMO MODE / READ-ONLY UNTUK 4 MENU DI PROFIL
-    // Tampilan kartu tetap normal & aktif (tanpa kotak kuning / pudar), tetapi saat diklik muncul toast putih pojok kanan bawah
+    // 4. KUNCI DEMO MODE / READ-ONLY UNTUK PROFIL, FOTO PROFIL, INPUT KETIK, & 4 MENU KEAMANAN
+    // Tampilan kartu tetap normal & aktif (tanpa kotak kuning / pudar), tidak bisa diketik, & muncul toast putih pojok kanan bawah
     function initDemoReadOnlyGuard() {
       const frame = document.getElementById("demo-app-frame");
       if (!frame) return;
 
-      const LOCK_RULES = [
+      const CARD_LOCK_RULES = [
+        { rx: /informasi profil/i, msg: "Mode Demo (Read-Only): tidak dapat mengubah profil." },
         { rx: /keamanan sidik jari/i, msg: "Mode Demo (Read-Only): tidak dapat mengubah sidik jari." },
         { rx: /ganti pin keamanan/i, msg: "Mode Demo (Read-Only): tidak dapat mengubah PIN keamanan." },
         { rx: /backup\s*&\s*restore/i, msg: "Mode Demo (Read-Only): tidak dapat melakukan backup atau restore data." },
@@ -1025,7 +1026,7 @@
           toast.id = "ian-demo-ro-toast";
           doc.body.appendChild(toast);
         }
-        toast.textContent = message;
+        toast.textContent = message || "Mode Demo (Read-Only): tidak dapat mengubah data.";
         toast.classList.add("show");
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => {
@@ -1033,33 +1034,84 @@
         }, 2400);
       }
 
-      function applyReadOnlyToProfileCards(doc) {
+      function lockTextInput(doc, el, customMsg) {
+        if (el.dataset.ianDemoInputLocked === "1") return;
+        el.dataset.ianDemoInputLocked = "1";
+        el.setAttribute("readonly", "readonly");
+        el.setAttribute("inputmode", "none");
+
+        const warn = (e) => {
+          if (e.type === "keydown" || e.type === "beforeinput" || e.type === "input" || e.type === "paste") {
+            e.preventDefault();
+          }
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === "function") {
+            e.stopImmediatePropagation();
+          }
+          if (e.type === "focus") {
+            el.blur();
+          }
+          showDemoToast(doc, customMsg || "Mode Demo (Read-Only): tidak dapat mengetik atau mengubah data.");
+        };
+
+        el.addEventListener("click", warn, true);
+        el.addEventListener("focus", warn, true);
+        el.addEventListener("keydown", warn, true);
+        el.addEventListener("beforeinput", warn, true);
+        el.addEventListener("input", warn, true);
+        el.addEventListener("paste", warn, true);
+      }
+
+      function applyReadOnlyToDemo(doc) {
         if (!doc || !doc.body) return;
         injectGuardStyles(doc);
 
         // Bersihkan sisa kotak kuning lama jika ada
         doc.querySelectorAll(".ian-demo-ro-note").forEach((el) => el.remove());
 
+        // 1. Kunci tombol Unggah Foto Profil & input file foto profil
+        doc.querySelectorAll("button, label, a, input[type='file']").forEach((el) => {
+          if (el.dataset.ianDemoPhotoLocked === "1") return;
+          const text = (el.textContent || "").trim();
+          const isPhotoBtn = /unggah foto profil|ganti foto profil|ubah foto profil/i.test(text);
+          const isFileInput = el.tagName === "INPUT" && el.type === "file";
+          if (!isPhotoBtn && !isFileInput) return;
+
+          el.dataset.ianDemoPhotoLocked = "1";
+          const blockPhoto = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === "function") {
+              e.stopImmediatePropagation();
+            }
+            showDemoToast(doc, "Mode Demo (Read-Only): tidak dapat mengubah foto profil.");
+          };
+          el.addEventListener("click", blockPhoto, true);
+          el.addEventListener("change", blockPhoto, true);
+        });
+
+        // 2. Kunci kartu Informasi Profil, Sidik Jari, Ganti PIN, Backup & Restore, & Pasang Aplikasi
         const candidates = doc.querySelectorAll(
           "section, .card, .bio-profile-card, #page-content > div > div, #page-content > section"
         );
         candidates.forEach((card) => {
-          if (card.dataset.ianDemoLocked === "1") return;
           const heading = card.querySelector("h2, h3, h4, .card-title");
           const headingText = (heading ? heading.textContent : "").trim();
-          const matchedRule = LOCK_RULES.find((r) => r.rx.test(headingText));
+          const matchedRule = CARD_LOCK_RULES.find((r) => r.rx.test(headingText));
           if (!matchedRule) return;
 
+          // Kunci semua input teks di dalam kartu dengan pesan sesuai fiturnya
+          card.querySelectorAll("input:not([type='file']):not([type='checkbox']):not([type='radio']), textarea").forEach((inp) => {
+            lockTextInput(doc, inp, matchedRule.msg);
+          });
+
+          if (card.dataset.ianDemoLocked === "1") return;
           card.dataset.ianDemoLocked = "1";
           card.classList.remove("ian-demo-ro-card");
 
-          // Pastikan semua tombol tampil aktif & tetap bisa diklik
           card.querySelectorAll("button, input, select, textarea").forEach((el) => {
             el.removeAttribute("disabled");
             el.removeAttribute("aria-disabled");
-            if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
-              el.setAttribute("readonly", "readonly");
-            }
           });
 
           const blockAndWarn = (e) => {
@@ -1075,12 +1127,11 @@
 
           card.addEventListener("click", blockAndWarn, true);
           card.addEventListener("submit", blockAndWarn, true);
-          card.querySelectorAll("input, textarea").forEach((inp) => {
-            inp.addEventListener("focus", (e) => {
-              e.target.blur();
-              showDemoToast(doc, matchedRule.msg);
-            }, true);
-          });
+        });
+
+        // 3. Kunci semua kolom ketik lainnya di seluruh halaman demo agar terasa Read-Only penuh
+        doc.querySelectorAll("input:not([type='file']):not([type='checkbox']):not([type='radio']), textarea").forEach((inp) => {
+          lockTextInput(doc, inp, "Mode Demo (Read-Only): tidak dapat mengetik atau mengubah data.");
         });
       }
 
@@ -1088,11 +1139,11 @@
         try {
           const doc = frame.contentDocument || frame.contentWindow?.document;
           if (!doc || !doc.body) return;
-          applyReadOnlyToProfileCards(doc);
+          applyReadOnlyToDemo(doc);
 
           if (!doc.body.dataset.ianDemoObs) {
             doc.body.dataset.ianDemoObs = "1";
-            const obs = new MutationObserver(() => applyReadOnlyToProfileCards(doc));
+            const obs = new MutationObserver(() => applyReadOnlyToDemo(doc));
             obs.observe(doc.body, { childList: true, subtree: true });
           }
         } catch (_) {}
