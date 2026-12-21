@@ -15,13 +15,21 @@
 
 <p align="center">
   <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
-    <img src="https://img.shields.io/badge/🚀_LIVE_DEMO-OPEN_DASHBOARD-2EA44F?style=for-the-badge" alt="Live Demo">
+    <img src="assets/ian-finance-iphone-preview.png" alt="IAN Finance Dashboard Preview dalam Mockup iPhone" width="320" />
   </a>
 </p>
 
 <p align="center">
-  Explore the IAN Finance dashboard directly in your browser inside an interactive iPhone frame without creating an account or entering a PIN.
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
+    <img src="https://img.shields.io/badge/🚀_LIVE_DEMO-OPEN_DASHBOARD-2EA44F?style=for-the-badge" alt="Live Demo" />
+  </a>
 </p>
+
+<p align="center">
+  Nikmati pengalaman menggunakan IAN Finance melalui tampilan demo yang praktis dan mudah dijelajahi.
+</p>
+
+---
 
 ## Fitur Utama
 
@@ -64,6 +72,8 @@
 
 ```text
 IAN-Finance-apk/
+├── assets/
+│   └── ian-finance-iphone-preview.png
 ├── ai.js
 ├── app.js
 ├── db.js
@@ -77,90 +87,3 @@ IAN-Finance-apk/
 ├── utils.js
 ├── worker.js
 └── README.md
-```
-
-| File | Fungsi |
-| :--- | :--- |
-| `ai.js` | Logika interaksi dengan layanan AI |
-| `app.js` | Logika utama aplikasi dan antarmuka |
-| `db.js` | Pengelolaan penyimpanan data lokal (IndexedDB) |
-| `demo.html` | Halaman pratinjau interaktif Live Demo (tampilan iPhone) |
-| `index.html` | Halaman utama dan struktur dasar aplikasi |
-| `logo.webp` | Aset logo aplikasi |
-| `manifest.json` | Konfigurasi Web App Manifest (PWA) |
-| `security.js` | Sistem keamanan PIN dan proteksi akses |
-| `style.css` | Stylesheet tampilan dan tema aplikasi |
-| `sw.js` | Service Worker untuk caching dan PWA |
-| `utils.js` | Fungsi utilitas pendukung |
-| `worker.js` | Script Cloudflare Worker sebagai perantara permintaan AI |
-| `README.md` | Dokumentasi proyek |
-
-## Menjalankan Aplikasi
-
-Proyek ini adalah aplikasi web statis tanpa `package.json` atau script `npm`. Jalankan secara lokal dengan langkah berikut:
-
-1. Clone repository
-
-```bash
-git clone [https://github.com/y4nnluweh-prog/IAN-Finance-apk.git](https://github.com/y4nnluweh-prog/IAN-Finance-apk.git)
-```
-
-2. Masuk ke direktori proyek
-
-```bash
-cd IAN-Finance-apk
-```
-
-3. Jalankan local server menggunakan Python
-
-```bash
-python -m http.server 8000
-```
-
-4. Buka aplikasi melalui browser
-
-```text
-http://localhost:8000
-```
-
-> **Catatan:**
-> - Service Worker dan fitur PWA membutuhkan lingkungan yang mendukung **HTTPS** atau `localhost`.
-> - Static server lokal hanya menjalankan antarmuka dan penyimpanan lokal (IndexedDB). Fitur AI memerlukan konfigurasi backend **Cloudflare Workers** dan **Google Gemini API Key** agar dapat berfungsi penuh.
-
-## Keamanan
-
-- **Sistem keamanan PIN** sebagai proteksi akses aplikasi.
-- **Penyimpanan data lokal menggunakan IndexedDB** sehingga data tetap tersimpan di perangkat pengguna.
-- **Pembatasan percobaan PIN** untuk mencegah tebakan berulang.
-- **Cloudflare Worker** sebagai perantara permintaan ke layanan AI.
-
-> **Peringatan:** Jangan menyimpan API Key secara langsung di kode frontend atau repository publik.
-
-## Platform
-
-IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
-
-- Android
-- Smartphone
-- Tablet
-- Desktop
-- Web Browser
-
-## Pengembangan Selanjutnya
-
-- [ ] Login menggunakan Google.
-- [ ] Sinkronisasi data otomatis antarperangkat.
-- [ ] Backup dan restore data manual.
-- [ ] Peningkatan analisis keuangan berbasis AI.
-- [ ] Penyempurnaan pengalaman pengguna dan performa aplikasi.
-
----
-
-<div align="center">
-  <p><strong>IAN Finance</strong></p>
-  <p>
-    Developed by: <a href="https://github.com/y4nnluweh-prog">@y4nnluweh-prog</a><br />
-    GitHub Repository: <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">https://github.com/y4nnluweh-prog/IAN-Finance-apk</a>
-  </p>
-  <p>Made with ❤️ for better financial management.</p>
-</div>
