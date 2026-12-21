@@ -6,14 +6,16 @@
   <title>IAN Finance — Interactive Live Demo</title>
   <style>
     :root {
-      --bg-dark: #09080f;
-      --bg-glow: #2e1d5e;
-      --card-bg: rgba(24, 22, 34, 0.85);
-      --card-border: rgba(255, 255, 255, 0.1);
-      --text-main: #f8fafc;
-      --text-muted: #94a3b8;
-      --accent: #8b5cf6;
-      --green: #2ea44f;
+      --bg-page: #f4f1ff;
+      --dot-color: #dcd4ff;
+      --ink: #1e1b2e;
+      --card-mint: #cdeed8;
+      --card-yellow: #fff1b8;
+      --card-blue: #cfe5ff;
+      --card-pink: #ffd6e0;
+      --surface: #fffdf7;
+      --shadow: 5px 5px 0 var(--ink);
+      --border: 3px solid var(--ink);
     }
 
     * {
@@ -25,23 +27,21 @@
 
     body {
       min-height: 100vh;
-      background:
-        radial-gradient(circle at 50% 25%, rgba(139, 92, 246, 0.22), transparent 55%),
-        radial-gradient(circle at 20% 80%, rgba(46, 164, 79, 0.1), transparent 45%),
-        var(--bg-dark);
-      color: var(--text-main);
+      background-color: var(--bg-page);
+      background-image: radial-gradient(var(--dot-color) 1.5px, transparent 1.5px);
+      background-size: 22px 22px;
+      color: var(--ink);
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
-      padding: 28px 16px 40px;
+      padding: 28px 16px 44px;
       overflow-x: hidden;
     }
 
     .header {
       text-align: center;
-      max-width: 600px;
-      margin-bottom: 28px;
+      max-width: 620px;
+      margin-bottom: 24px;
     }
 
     .badge-top {
@@ -50,25 +50,28 @@
       gap: 6px;
       padding: 6px 14px;
       border-radius: 999px;
-      background: rgba(139, 92, 246, 0.15);
-      border: 1px solid rgba(139, 92, 246, 0.35);
-      color: #c4b5fd;
+      background: var(--card-yellow);
+      border: 2.5px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+      color: var(--ink);
       font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      margin-bottom: 14px;
     }
 
     .header h1 {
-      font-size: 28px;
-      font-weight: 800;
+      font-size: 32px;
+      font-weight: 900;
       letter-spacing: -0.02em;
       margin-bottom: 8px;
     }
 
     .header p {
-      color: var(--text-muted);
-      font-size: 14px;
-      line-height: 1.5;
+      color: #46415c;
+      font-size: 14.5px;
+      line-height: 1.55;
+      font-weight: 500;
     }
 
     /* Stage iPhone + Floating Cards */
@@ -78,123 +81,152 @@
       align-items: center;
       justify-content: center;
       width: 100%;
-      max-width: 960px;
-      margin: 8px 0 28px;
+      max-width: 980px;
+      margin: 8px 0 30px;
     }
 
-    /* Bingkai iPhone */
+    /* Bingkai iPhone Neo-Brutalist bersih */
     .iphone-frame {
       position: relative;
-      width: 340px;
-      height: 700px;
+      width: 360px;
+      height: 740px;
       padding: 12px;
-      border-radius: 52px;
-      background: linear-gradient(145deg, #27272a, #09090b);
+      border-radius: 50px;
+      background: #1e1b2e;
+      border: 4px solid #0f0d18;
       box-shadow:
-        0 0 0 2px #3f3f46,
-        0 0 0 6px #18181b,
-        0 30px 70px rgba(0, 0, 0, 0.7),
-        0 0 60px rgba(139, 92, 246, 0.18);
+        0 18px 0 rgba(30, 27, 46, 0.14),
+        0 26px 50px rgba(30, 27, 46, 0.22);
       z-index: 2;
+      display: flex;
+      flex-direction: column;
     }
 
     .iphone-screen {
-      position: relative;
+      display: flex;
+      flex-direction: column;
       width: 100%;
       height: 100%;
-      border-radius: 40px;
+      border-radius: 38px;
       overflow: hidden;
-      background: #0f172a;
+      background: #fffdf7;
     }
 
-    /* Dynamic Island */
+    /* Status bar khusus di ATAS iframe (bukan overlay) */
+    .iphone-statusbar {
+      height: 36px;
+      flex-shrink: 0;
+      background: #fffdf7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      border-bottom: 1.5px solid rgba(30, 27, 46, 0.08);
+    }
+
     .dynamic-island {
-      position: absolute;
-      top: 10px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 96px;
-      height: 26px;
-      background: #000;
+      width: 92px;
+      height: 22px;
+      background: #111018;
       border-radius: 999px;
-      z-index: 10;
-      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 7px;
+    }
+
+    .dynamic-island::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #27253a;
+      box-shadow: inset 0 0 2px #60a5fa;
     }
 
     .iphone-screen iframe {
+      flex: 1;
       width: 100%;
-      height: 100%;
       border: none;
-      background: #fff;
+      background: #fffdf7;
     }
 
-    /* Floating Glass Cards (seperti referensi gambar) */
+    /* Home indicator bar */
+    .iphone-homebar {
+      height: 16px;
+      flex-shrink: 0;
+      background: #fffdf7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .iphone-homebar span {
+      width: 112px;
+      height: 4px;
+      border-radius: 999px;
+      background: #1e1b2e;
+      opacity: 0.28;
+    }
+
+    /* Floating Cards bergaya Playful Soft Neo-Brutalism */
     .float-card {
       position: absolute;
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 14px 18px;
+      padding: 13px 16px;
       border-radius: 18px;
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+      border: var(--border);
+      box-shadow: var(--shadow);
       z-index: 3;
-      min-width: 210px;
+      min-width: 215px;
       animation: floatY 5s ease-in-out infinite;
     }
 
     .float-card.left {
-      left: 20px;
-      top: 165px;
+      left: 16px;
+      top: 155px;
+      background: var(--card-mint);
     }
 
     .float-card.right {
-      right: 20px;
-      bottom: 160px;
+      right: 16px;
+      bottom: 155px;
+      background: var(--card-blue);
       animation-delay: -2.5s;
     }
 
     @keyframes floatY {
       0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-8px); }
+      50% { transform: translateY(-7px); }
     }
 
     .icon-box {
       width: 40px;
       height: 40px;
       border-radius: 12px;
+      background: var(--surface);
+      border: 2.5px solid var(--ink);
       display: grid;
       place-items: center;
       font-size: 18px;
       flex-shrink: 0;
     }
 
-    .icon-purple {
-      background: rgba(139, 92, 246, 0.2);
-      border: 1px solid rgba(139, 92, 246, 0.4);
-    }
-
-    .icon-green {
-      background: rgba(46, 164, 79, 0.2);
-      border: 1px solid rgba(46, 164, 79, 0.4);
-    }
-
     .float-label {
       font-size: 10px;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--text-muted);
+      color: #46415c;
       margin-bottom: 2px;
     }
 
     .float-title {
       font-size: 14px;
-      font-weight: 700;
-      color: #fff;
+      font-weight: 800;
+      color: var(--ink);
     }
 
     /* Action Buttons */
@@ -209,45 +241,49 @@
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 18px;
-      border-radius: 12px;
+      padding: 11px 20px;
+      border-radius: 14px;
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 800;
       text-decoration: none;
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      border: var(--border);
+      box-shadow: 4px 4px 0 var(--ink);
+      color: var(--ink);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
 
     .btn:hover {
-      transform: translateY(-1px);
-      opacity: 0.92;
+      transform: translate(-1px, -1px);
+      box-shadow: 5px 5px 0 var(--ink);
+    }
+
+    .btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 var(--ink);
     }
 
     .btn-primary {
-      background: var(--green);
-      color: #fff;
+      background: var(--card-mint);
     }
 
     .btn-secondary {
-      background: rgba(255, 255, 255, 0.08);
-      color: #fff;
-      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: var(--card-pink);
     }
 
-    /* Responsif di layar HP */
-    @media (max-width: 820px) {
+    @media (max-width: 860px) {
       .float-card {
         display: none;
       }
       .iphone-frame {
-        width: 315px;
-        height: 650px;
+        width: 336px;
+        height: 690px;
       }
     }
   </style>
 </head>
 <body>
   <header class="header">
-    <div class="badge-top">✨ DEMO MODE — READ ONLY</div>
+    <div class="badge-top">DEMO MODE • READ ONLY</div>
     <h1>IAN Finance</h1>
     <p>
       Jelajahi dashboard utama IAN Finance langsung dari browser dalam tampilan iPhone tanpa perlu membuat akun atau memasukkan PIN.
@@ -255,30 +291,30 @@
   </header>
 
   <main class="stage">
-    <!-- Floating Card Kiri -->
     <div class="float-card left">
-      <div class="icon-box icon-purple">🔔</div>
+      <div class="icon-box">🔔</div>
       <div>
         <div class="float-label">REMINDER</div>
         <div class="float-title">Cicilan jatuh tempo</div>
       </div>
     </div>
 
-    <!-- iPhone Frame -->
     <div class="iphone-frame">
       <div class="iphone-screen">
-        <div class="dynamic-island"></div>
+        <div class="iphone-statusbar">
+          <div class="dynamic-island"></div>
+        </div>
         <iframe
           src="./index.html?demo=1"
           title="IAN Finance Live Demo Dashboard"
           loading="lazy">
         </iframe>
+        <div class="iphone-homebar"><span></span></div>
       </div>
     </div>
 
-    <!-- Floating Card Kanan -->
     <div class="float-card right">
-      <div class="icon-box icon-green">🛡️</div>
+      <div class="icon-box">🛡️</div>
       <div>
         <div class="float-label">PROTECTED</div>
         <div class="float-title">PIN &amp; Local DB aktif</div>
