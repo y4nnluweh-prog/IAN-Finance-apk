@@ -6,6 +6,7 @@
   const PDF = window.IAN_PDF;
 
   let currentPage = 'dashboard';
+  let activeNotificationDetail = null;
   let pinBuffer = '';
   let pinSetupMode = false;
   let pinFirstEntry = '';
@@ -224,7 +225,7 @@
     profileBtn.innerHTML = `${avatarMarkup}<span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Profil</span>`;
   }
 
-  function readImageAsCompressedDataUrl(file, maxSize = 760, quality = 0.85) {
+  function readImageAsCompressedDataUrl(file, maxSize = 960, quality = 0.88) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
@@ -542,7 +543,7 @@
     }, 5 * 60 * 1000);
   }
 
-  /* ==================== SCAN STRUK AUTO-INPUT (FAST OCR + SMART CATEGORY) ==================== */
+  /* ==================== SCAN STRUK AUTO-INPUT (ANTI-SLOP + STRUCTURE CATEGORY) ==================== */
   function stopCameraStream() {
     if (scanStream) {
       scanStream.getTracks().forEach((t) => t.stop());
@@ -550,52 +551,58 @@
     }
   }
 
-  function classifyReceiptSmart(rawText, merchantHint = '', aiCategoryHint = '') {
+  function classifyReceiptStructure(rawText, merchantHint = '', aiCategoryHint = '') {
     const hay = `${rawText || ''} ${merchantHint || ''} ${aiCategoryHint || ''}`.toLowerCase();
 
-    if (/(kuota|pulsa|axis|telkomsel|indosat|xl|smartfren|tri|3\b|wifi|indihome|biznet|paket\s*data|voucher|topup\s*pulsa)/i.test(hay)) {
+    if (/(kuota|pulsa|axis|telkomsel|indosat|xl|smartfren|tri|3\b|wifi|indihome|biznet|paket\s*data|voucher\s*data|topup\s*pulsa)/i.test(hay)) {
       return {
-        categoryName: 'Pulsa / Kuota / Wifi',
-        note: 'pembayaran kuota/pulsa'
+        categoryName: 'Struk Pulsa / Kuota / Wifi',
+        note: 'Pembayaran Pulsa / Kuota / Wifi'
       };
     }
 
-    if (/(sour\s*sally|gacoan|mie\s*gacoan|momoyo|mixue|kopi|cafe|resto|restoran|warung|rumah\s*makan|bakso|ayam|burger|pizza|fnb|kuliner|dessert|es\s*krim)/i.test(hay)) {
-      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Kuliner';
+    if (/(momoyo|gacoan|mie\s*gacoan|sour\s*sally|j\.?\s*co|jco|mixue|kopi|cafe|resto|restoran|warung|bakso|ayam|burger|pizza|dessert|es\s*krim)/i.test(hay)) {
+      const brandMatch = hay.match(/(momoyo|mie\s*gacoan|gacoan|sour\s*sally|j\.?\s*co|jco|mixue)/i);
+      const brand = brandMatch ? brandMatch[1].replace(/\s+/g, ' ').toUpperCase() : 'Jajan';
       return {
-        categoryName: 'Makanan & Minuman',
-        note: `Belanja ${store}`
+        categoryName: `Struk Jajan (${brand})`,
+        note: `Jajan ${brand}`
       };
     }
 
-    if (/(indomaret|alfamart|alfamidi|kelontong|minimarket|supermarket|hypermart|yogya|toserba|finna|sambal|snack|kebutuhan)/i.test(hay)) {
-      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Toko Kelontong';
+    if (/(indomaret|alfamart|alfamidi|kelontong|minimarket|supermarket|hypermart|yogya|toserba|struk\s*belanja|total\s*belanja)/i.test(hay)) {
+      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Belanja';
       return {
-        categoryName: 'Belanja Bulanan',
-        note: `Belanja ${store}`
+        categoryName: 'Struk Belanja',
+        note: `Struk Belanja ${store}`
       };
     }
 
     if (/(spbu|pertamina|bensin|pertalite|pertamax|solar|gojek|grab|ojek|tol|parkir|bengkel|servis)/i.test(hay)) {
-      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Transportasi';
       return {
-        categoryName: 'Transportasi',
-        note: `Pembayaran ${store}`
+        categoryName: 'Struk Transportasi',
+        note: merchantHint || 'Struk Transportasi'
       };
     }
 
     if (/(pln|listrik|token|pdam|air|bpjs|tagihan)/i.test(hay)) {
-      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Tagihan';
       return {
-        categoryName: 'Tagihan & Utilitas',
-        note: `Pembayaran ${store}`
+        categoryName: 'Struk Tagihan',
+        note: merchantHint || 'Struk Tagihan'
       };
     }
 
-    const fallbackStore = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Struk Belanja';
+    const cleanHint = sanitizeAIText(aiCategoryHint || '');
+    if (cleanHint && !/pulsa|kuota|wifi/i.test(cleanHint)) {
+      return {
+        categoryName: cleanHint.slice(0, 40),
+        note: merchantHint || cleanHint
+      };
+    }
+
     return {
-      categoryName: aiCategoryHint || 'Belanja',
-      note: `Scan: ${fallbackStore}`
+      categoryName: 'Struk Belanja',
+      note: merchantHint || 'Struk Belanja'
     };
   }
 
@@ -603,16 +610,17 @@
     const text = String(rawText || '');
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    const priorityLines = lines.filter((l) => /(total|grand\s*total|harga|bayar|tagihan|subtotal|jumlah)/i.test(l));
+    const priorityLines = lines.filter((l) => /(total|grand\s*total|harga|bayar|tagihan|subtotal|jumlah|tunai|kembalian)/i.test(l));
     const extractRupiahNums = (s) => {
-      const matches = [...s.matchAll(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})/gi)];
+      const matches = [...s.matchAll(/(?:rp\.?\s*)?(\d{1,3}(?:[.,\s]\d{3})+|\d{4,9})/gi)];
       return matches
-        .map((m) => toIntRupiah(m[1].replace(/[.,](?=\d{3}\b)/g, '')))
+        .map((m) => toIntRupiah(m[1].replace(/[.,\s](?=\d{3}\b)/g, '')))
         .filter((n) => n >= 500 && n <= 200000000);
     };
 
     let amount = 0;
     for (const line of priorityLines) {
+      if (/kembalian|kembali|change/i.test(line)) continue;
       const nums = extractRupiahNums(line);
       if (nums.length) {
         amount = nums[nums.length - 1];
@@ -634,12 +642,12 @@
     }
 
     const brandLine =
-      lines.find((l) => /(sour\s*sally|gacoan|momoyo|indomaret|alfamart|alfamidi|kuota|axis|telkomsel|mart|toko|store)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
+      lines.find((l) => /(momoyo|mie\s*gacoan|gacoan|sour\s*sally|j\.?\s*co|jco|indomaret|alfamart|alfamidi|kuota|axis|telkomsel|mart|toko|store)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
       lines.find((l) => !/^(y\/n|tanggal|id\s*transaksi|no\.\s*hp|\d{2}\/\d{2}\/\d{4})/i.test(l)) ||
       'Struk Belanja';
 
     const merchant = sanitizeAIText(brandLine).slice(0, 40);
-    const classified = classifyReceiptSmart(text, merchant);
+    const classified = classifyReceiptStructure(text, merchant);
 
     return {
       amount,
@@ -669,7 +677,7 @@
     try {
       const Tess = await loadTesseractOCR();
       if (!Tess || typeof Tess.recognize !== 'function') return null;
-      const timer = new Promise((resolve) => setTimeout(() => resolve(null), 6500));
+      const timer = new Promise((resolve) => setTimeout(() => resolve(null), 9000));
       const job = Tess.recognize(dataUrl, 'eng').then((r) => r?.data?.text || '');
       const rawText = await Promise.race([job, timer]);
       if (!rawText) return null;
@@ -692,11 +700,11 @@
     if (!base64) return null;
 
     const prompt =
-      'Baca struk belanja ini dengan akurat (anti-slop: jangan mengarang nominal). ' +
-      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Pulsa / Kuota / Wifi | Makanan & Minuman | Belanja Bulanan | Transportasi | Tagihan & Utilitas | Belanja"}';
+      'Baca struk belanja ini dengan akurat (anti-slop: jangan mengarang nominal atau kategori). ' +
+      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Struk Belanja | Struk Pulsa / Kuota / Wifi | Struk Jajan (MOMOYO) | Struk Jajan (GACOAN) | Struk Jajan (SOUR SALLY) | Struk Jajan (J.CO) | Struk Transportasi | Struk Tagihan"}';
 
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const killer = setTimeout(() => ctrl?.abort(), 3200);
+    const killer = setTimeout(() => ctrl?.abort(), 3800);
 
     try {
       const resp = await fetch(endpoint, {
@@ -719,7 +727,7 @@
       if (amount < 500 || amount > 200000000) return null;
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || '')) ? parsed.date : getTodayISO();
       const merchant = sanitizeAIText(parsed.merchant || 'Struk Belanja').slice(0, 40);
-      const classified = classifyReceiptSmart(raw, merchant, sanitizeAIText(parsed.category || ''));
+      const classified = classifyReceiptStructure(raw, merchant, sanitizeAIText(parsed.category || ''));
       return {
         amount,
         date,
@@ -734,18 +742,12 @@
   }
 
   async function ensureExpenseCategory(categoryName) {
-    const cleanName = sanitizeAIText(categoryName || 'Belanja').slice(0, 40);
+    const cleanName = sanitizeAIText(categoryName || 'Struk Belanja').slice(0, 40);
     const categories = await DB.dbGetAll('categories');
     const expCats = categories.filter((c) => c.type === 'expense');
 
     const exact = expCats.find((c) => c.name.toLowerCase() === cleanName.toLowerCase());
     if (exact) return exact;
-
-    const partial = expCats.find((c) =>
-      c.name.toLowerCase().includes(cleanName.toLowerCase()) ||
-      cleanName.toLowerCase().includes(c.name.toLowerCase())
-    );
-    if (partial) return partial;
 
     const created = {
       id: uid('cat'),
@@ -765,8 +767,8 @@
       return false;
     }
 
-    const cat = await ensureExpenseCategory(categoryHint || 'Belanja');
-    const cleanNote = sanitizeAIText(note || 'Struk Belanja').slice(0, 64);
+    const cat = await ensureExpenseCategory(categoryHint || 'Struk Belanja');
+    const cleanNote = sanitizeAIText(note || cat.name || 'Struk Belanja').slice(0, 64);
     const tx = {
       id: uid('tx'),
       type: 'expense',
@@ -797,8 +799,8 @@
     wrap.innerHTML = `
       <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">${escHtml(reasonText)}</div>
       <form id="scan-quick-form" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <input type="text" name="note" value="pembayaran kuota/pulsa" placeholder="Deskripsi" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
-        <input type="text" name="cat" value="Pulsa / Kuota / Wifi" placeholder="Kategori" style="width:150px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="text" name="note" value="Struk Belanja" placeholder="Deskripsi" style="flex:1; min-width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
+        <input type="text" name="cat" value="Struk Belanja" placeholder="Kategori" style="width:155px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
         <input type="number" name="amount" min="500" step="1" required placeholder="Total (Rp)" style="width:120px; padding:8px; border:2px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit;" />
         <button type="submit" class="btn btn-sm btn-primary">Simpan</button>
       </form>
@@ -812,7 +814,7 @@
         return;
       }
       const note = String(fd.get('note') || 'Struk Belanja').trim();
-      const categoryHint = String(fd.get('cat') || 'Belanja').trim();
+      const categoryHint = String(fd.get('cat') || 'Struk Belanja').trim();
       stopCameraStream();
       closeModal();
       await saveScannedTransaction({ amount, date: getTodayISO(), note, categoryHint });
@@ -824,7 +826,7 @@
     scanBusy = true;
     const statusEl = document.getElementById('scan-status');
     const scanBtn = document.getElementById('btn-capture-scan');
-    if (statusEl) statusEl.textContent = 'Scan kilat...';
+    if (statusEl) statusEl.textContent = 'Scan kilat & auto-input...';
     if (scanBtn) {
       scanBtn.disabled = true;
       scanBtn.classList.add('ian-scanning-pulse');
@@ -838,8 +840,8 @@
       const parsed = aiRes || localRes;
 
       if (!parsed || toIntRupiah(parsed.amount) < 500) {
-        if (statusEl) statusEl.textContent = 'Nominal belum terbaca jelas.';
-        showInlineScanQuickForm('Lengkapi nominal agar langsung tercatat:');
+        if (statusEl) statusEl.textContent = 'Nominal tidak terdeteksi otomatis.';
+        showInlineScanQuickForm('Foto terlalu buram/terpotong. Masukkan nominal struk:');
         return;
       }
 
@@ -862,7 +864,7 @@
     stopCameraStream();
     openModal(`
       <h3 style="margin:0 0 6px;">Scan Struk Belanja</h3>
-      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Arahkan ke struk lalu tekan Scan.</div>
+      <div id="scan-status" style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">Arahkan ke struk lalu tekan Scan (auto-input).</div>
       <div style="position:relative; border:2px solid var(--border); border-radius:14px; overflow:hidden; background:#111; margin-bottom:10px;">
         <video id="scan-video" autoplay playsinline muted style="width:100%; max-height:300px; object-fit:cover; display:block;"></video>
         <img id="scan-preview-img" class="hidden" alt="Preview Struk" style="width:100%; max-height:300px; object-fit:contain; display:block; background:#181818;" />
@@ -896,7 +898,7 @@
       const file = e.target.files?.[0];
       if (!file) return;
       try {
-        const compressed = await readImageAsCompressedDataUrl(file, 760, 0.85);
+        const compressed = await readImageAsCompressedDataUrl(file, 960, 0.88);
         lastPickedDataUrl = compressed;
         if (video) video.classList.add('hidden');
         if (previewImg) {
@@ -919,12 +921,12 @@
         return;
       }
       const canvas = document.getElementById('scan-canvas');
-      const scale = Math.min(1, 760 / Math.max(video.videoWidth, video.videoHeight));
+      const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
       canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
       canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
       const ctx = canvas.getContext('2d');
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
       lastPickedDataUrl = dataUrl;
       await processReceiptImageDataUrl(dataUrl);
     });
@@ -1311,19 +1313,12 @@
         <span>Jangan khawatir ketinggalan pengingat, sistem akan memberitahumu secara otomatis.</span>
         <button type="button" class="btn btn-sm btn-info" id="btn-enable-hp-notif">Aktifkan & Tes HP</button>
       </div>
-      <div id="notif-detail-box" class="hidden" style="margin-bottom:10px; padding:10px 12px; border:2px solid var(--border); border-radius:12px; background:var(--lavender); color:var(--pastel-ink);">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <strong id="notif-detail-title" style="font-size:13px;"></strong>
-          <span id="notif-detail-time" style="font-size:11px; font-weight:800;"></span>
-        </div>
-        <div id="notif-detail-body" style="font-size:12.5px; margin-top:4px; line-height:1.45;"></div>
-      </div>
-      <div style="max-height:240px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+      <div style="max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
         ${cachedNotifications.length ? cachedNotifications.map((n) => `
           <div style="padding:10px; border:1.5px solid var(--border); border-radius:12px; background:${n.read ? 'var(--input-bg)' : 'var(--surface)'};">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
               <strong style="font-size:13px;">${escHtml(n.title)}</strong>
-              <span class="badge ${n.severity === 'danger' ? 'badge-expense' : n.severity === 'info' ? 'badge-transfer' : 'badge-warn'}">${escHtml(formatRelativeTimeID(n.sentAt))}</span>
+              <span class="badge ${n.severity === 'danger' ? 'badge-expense' : n.severity === 'info' ? 'badge-transfer' : 'badge-warn'}">${escHtml(formatTimeWIB(n.sentAt))}</span>
             </div>
             <div style="font-size:12.5px; margin:4px 0 6px;">${escHtml(n.body)}</div>
             <div style="display:flex; gap:6px;">
@@ -1334,7 +1329,7 @@
         `).join('') : `<div class="empty-state">Semua aman! Tidak ada peringatan keuangan saat ini.</div>`}
         ${sentLogs.length ? `
           <div style="font-size:11.5px; font-weight:800; color:var(--text-muted); margin-top:4px;">Riwayat Notifikasi Terakhir</div>
-          <div style="max-height:145px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:2px;">
+          <div style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:6px; padding-right:2px;">
             ${sentLogs.map((s, idx) => `
               <button type="button" class="notif-log-item" data-log-idx="${idx}" style="width:100%; text-align:left; padding:8px 10px; border:1.5px solid var(--border); border-radius:10px; background:var(--input-bg); color:var(--text); font-family:inherit; font-size:12px; display:flex; justify-content:space-between; align-items:center; gap:8px; cursor:pointer;">
                 <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(s.body)}</span>
@@ -1351,16 +1346,8 @@
         const idx = Number(btn.dataset.logIdx);
         const item = sentLogs[idx];
         if (!item) return;
-        const box = document.getElementById('notif-detail-box');
-        const tEl = document.getElementById('notif-detail-title');
-        const timeEl = document.getElementById('notif-detail-time');
-        const bEl = document.getElementById('notif-detail-body');
-        if (box && tEl && timeEl && bEl) {
-          tEl.textContent = item.title || 'Notifikasi';
-          timeEl.textContent = formatTimeWIB(item.sentAt);
-          bEl.textContent = item.body || '-';
-          box.classList.remove('hidden');
-        }
+        closeModal();
+        navigate('notification_detail', { notifItem: item });
       });
     });
 
@@ -1395,6 +1382,51 @@
         await refreshNotifications(false);
         openNotificationModal();
       });
+    });
+  }
+
+  async function renderNotificationDetailPage() {
+    const item = activeNotificationDetail;
+    const el = document.getElementById('page-content');
+    if (!item) {
+      el.innerHTML = `
+        <div class="card empty-state">
+          Detail notifikasi tidak ditemukan.
+          <div style="margin-top:10px;"><button class="btn btn-sm btn-primary" id="btn-back-dash">Kembali ke Dashboard</button></div>
+        </div>
+      `;
+      document.getElementById('btn-back-dash')?.addEventListener('click', () => navigate('dashboard'));
+      return;
+    }
+
+    const sentDateStr = item.sentAt ? formatDateID(String(item.sentAt).slice(0, 10)) : formatDateID(getTodayISO());
+    const sentTimeStr = formatTimeWIB(item.sentAt);
+    const badgeClass = item.severity === 'danger' ? 'badge-expense' : item.severity === 'info' ? 'badge-transfer' : 'badge-warn';
+
+    el.innerHTML = `
+      <div class="card card-lavender" style="margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <button class="btn btn-sm" id="btn-back-from-notif">← Kembali</button>
+          <span class="badge ${badgeClass}">${escHtml(sentTimeStr)}</span>
+        </div>
+        <h2 style="margin:0 0 6px; font-size:18px; color:var(--pastel-ink);">🔔 ${escHtml(item.title || 'Notifikasi')}</h2>
+        <div style="font-size:12px; color:var(--pastel-ink); opacity:0.85; margin-bottom:12px;">
+          Dikirim pada ${escHtml(sentDateStr)} • Pukul ${escHtml(sentTimeStr)}
+        </div>
+        <div style="padding:14px; border:2px solid var(--border); border-radius:14px; background:var(--surface); color:var(--text); font-size:14px; line-height:1.6;">
+          ${escHtml(item.body || '-')}
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+          <button class="btn btn-primary" id="btn-notif-go-action">Buka Menu Terkait</button>
+          <button class="btn" id="btn-notif-open-list">Daftar Notifikasi</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-back-from-notif')?.addEventListener('click', () => navigate('dashboard'));
+    document.getElementById('btn-notif-go-action')?.addEventListener('click', () => navigate(item.action || 'transactions'));
+    document.getElementById('btn-notif-open-list')?.addEventListener('click', () => {
+      navigate('dashboard').then(() => openNotificationModal());
     });
   }
 
@@ -1667,8 +1699,11 @@
     chartInstances = [];
   }
 
-  async function navigate(page) {
+  async function navigate(page, payload = null) {
     currentPage = page;
+    if (page === 'notification_detail' && payload?.notifItem) {
+      activeNotificationDetail = payload.notifItem;
+    }
     destroyCharts();
     if (page !== 'dashboard') stopDashboardClock();
 
@@ -1689,6 +1724,7 @@
       calendar: 'Kalender Keuangan',
       ai: 'Asisten Keuangan AI',
       reports: 'Laporan PDF',
+      notification_detail: 'Detail Notifikasi',
       settings: 'Profil'
     };
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
@@ -1710,6 +1746,7 @@
       case 'calendar': await renderCalendar(); break;
       case 'ai': await renderAI(); break;
       case 'reports': await renderReports(); break;
+      case 'notification_detail': await renderNotificationDetailPage(); break;
       case 'settings': await renderSettings(); break;
     }
     replayPageMotion();
