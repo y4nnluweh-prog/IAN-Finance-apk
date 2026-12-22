@@ -179,20 +179,20 @@ IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
 
 ## Unduh Aplikasi (Standalone / PWA)
 
-Pasang **IAN Finance** langsung sebagai aplikasi *standalone* melalui browser agar bisa dibuka layaknya aplikasi di perangkat:
+Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** dalam mode *standalone*:
 
 <p>
-  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/">
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/?install=1">
     <img src="https://img.shields.io/badge/DOWNLOAD_APP-STANDALONE_PWA-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Download Standalone App" />
   </a>
 </p>
 
-1. Buka aplikasi utama di **https://y4nnluweh-prog.github.io/IAN-Finance-apk/** melalui browser (disarankan Chrome di Android atau browser pendukung PWA).
-2. Masuk ke aplikasi, lalu buka menu **Profil** untuk menggunakan opsi **Unduh / Pasang Aplikasi** (*Install App / Add to Home Screen*).
-3. Aplikasi akan terpasang dalam mode *standalone* dan langsung meminta **PIN** saat dibuka.
+1. Klik tombol **DOWNLOAD APP** di atas melalui browser pendukung PWA (disarankan Chrome di Android).
+2. Saat notifikasi **"Instal aplikasi"** muncul, tekan **Instal**[span_1](start_span)[span_1](end_span).
+3. Aplikasi akan otomatis diunduh dan terpasang di layar utama perangkatmu dalam mode *standalone*.
 
 > **Catatan AI (Asisten Keuangan & Scan Struk):**  
-> Fitur analisis AI jarak jauh dan Scan Struk otomatis menggunakan **Cloudflare Workers** sebagai perantara ke **Google Gemini API** (kunci API disimpan aman sebagai *secret* di sisi backend, bukan di frontend). Jika URL backend AI belum dikonfigurasi atau sedang tidak dapat dihubungi, aplikasi tetap berjalan normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal tanpa mengganggu data pengguna.
+> Fitur AI jarak jauh dan Scan Struk menggunakan **Cloudflare Workers** (`https://ian-finance-apk.y4nnluweh.workers.dev`) sebagai perantara ke **Google Gemini API** (API Key disimpan sebagai *secret* di backend). Jika endpoint AI belum dikonfigurasi atau tidak merespons, aplikasi tetap berjalan normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal tanpa mengganggu data pengguna.
 
 ---
 
