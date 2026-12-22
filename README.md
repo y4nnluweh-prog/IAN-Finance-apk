@@ -177,6 +177,25 @@ IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
 
 ---
 
+## Unduh Aplikasi (Standalone / PWA)
+
+Pasang **IAN Finance** langsung sebagai aplikasi *standalone* melalui browser agar bisa dibuka layaknya aplikasi di perangkat:
+
+<p>
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/">
+    <img src="https://img.shields.io/badge/DOWNLOAD_APP-STANDALONE_PWA-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Download Standalone App" />
+  </a>
+</p>
+
+1. Buka aplikasi utama di **https://y4nnluweh-prog.github.io/IAN-Finance-apk/** melalui browser (disarankan Chrome di Android atau browser pendukung PWA).
+2. Masuk ke aplikasi, lalu buka menu **Profil** untuk menggunakan opsi **Unduh / Pasang Aplikasi** (*Install App / Add to Home Screen*).
+3. Aplikasi akan terpasang dalam mode *standalone* dan langsung meminta **PIN** saat dibuka.
+
+> **Catatan AI (Asisten Keuangan & Scan Struk):**  
+> Fitur analisis AI jarak jauh dan Scan Struk otomatis menggunakan **Cloudflare Workers** sebagai perantara ke **Google Gemini API** (kunci API disimpan aman sebagai *secret* di sisi backend, bukan di frontend). Jika URL backend AI belum dikonfigurasi atau sedang tidak dapat dihubungi, aplikasi tetap berjalan normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal tanpa mengganggu data pengguna.
+
+---
+
 <div align="center">
   <h3>IAN Tech</h3>
   <p>
