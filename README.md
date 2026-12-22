@@ -219,5 +219,5 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
     <a href="https://wa.me/6285143758907"><img src="https://img.shields.io/badge/WhatsApp-111111?style=flat-square&logo=whatsapp&logoColor=B8F2E6" alt="WhatsApp" /></a>
     <a href="mailto:ianabcd05@gmail.com"><img src="https://img.shields.io/badge/Email-111111?style=flat-square&logo=gmail&logoColor=FFE699" alt="Email" /></a>
   </p>
-  <p>Made with ❤️ by <strong>@y4nnluweh-prog</strong></p>
+  <p>Made with ❤️ by <strong>@IAN Tech-prog</strong></p>
 </div>
