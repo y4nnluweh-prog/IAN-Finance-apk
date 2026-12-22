@@ -193,11 +193,11 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
 
 <p>
   <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/?install=1">
-    <img src="https://img.shields.io/badge/DOWNLOAD_APP-STANDALONE_PWA-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Download Standalone App" />
+    <img src="https://img.shields.io/badge/INSTALL_APLIKASI_•_MODE_STANDALONE-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Install Aplikasi Mode Standalone" />
   </a>
 </p>
 
-1. Klik tombol **DOWNLOAD APP** di atas melalui browser pendukung PWA (disarankan Chrome di Android).
+1. Klik tombol **INSTALL APLIKASI • MODE STANDALONE** di atas melalui browser pendukung PWA (disarankan Chrome di Android).
 2. Saat notifikasi **"Instal aplikasi"** muncul, tekan **Instal**.
 3. Aplikasi akan otomatis diunduh dan terpasang di layar utama perangkatmu dalam mode *standalone*.
 
