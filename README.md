@@ -42,6 +42,7 @@
 - 🚗 **Pengingat Servis Kendaraan** — Mencatat dan memantau jadwal perawatan kendaraan.
 - 🔐 **Keamanan PIN** — Lapisan keamanan tambahan untuk aplikasi.
 - 📱 **Progressive Web App (PWA)** — Mendukung pengalaman penggunaan seperti aplikasi.
+- ⬇️ **Unduh Aplikasi** — Memungkinkan pengguna mengunduh dan memasang aplikasi langsung di perangkat.
 
 ---
 
