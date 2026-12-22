@@ -10,7 +10,28 @@
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
 
+  // Session unlock key: bertahan saat halaman di-refresh, otomatis hilang saat aplikasi ditutup/dihapus dari recent apps
+  const PIN_SESSION_KEY = 'ian_finance_pin_unlocked_v1';
+
   let deferredInstallPrompt = null;
+
+  function isPinSessionUnlocked() {
+    try {
+      return sessionStorage.getItem(PIN_SESSION_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setPinSessionUnlocked(unlocked) {
+    try {
+      if (unlocked) {
+        sessionStorage.setItem(PIN_SESSION_KEY, '1');
+      } else {
+        sessionStorage.removeItem(PIN_SESSION_KEY);
+      }
+    } catch (_) {}
+  }
 
   function isRunningInsideApkOrStandalone() {
     const ua = navigator.userAgent || '';
@@ -657,7 +678,13 @@
     if (IS_DEMO_MODE) {
       await unlockApp();
     } else {
-      await initPinScreen();
+      // Jika user hanya me-refresh halaman (sesi masih aktif), jangan minta PIN ulang
+      const pinInitialized = await SEC.isPinInitialized();
+      if (pinInitialized && isPinSessionUnlocked()) {
+        await unlockApp();
+      } else {
+        await initPinScreen();
+      }
       await refreshNotifications(false);
       startNotificationScheduler();
     }
@@ -1976,6 +2003,7 @@
       blockDemoWrite('Mode Demo aktif (Read-Only).');
       return;
     }
+    setPinSessionUnlocked(false);
     stopCameraStream();
     stopDashboardClock();
     initPinScreen();
@@ -2017,6 +2045,7 @@
           return;
         }
         await SEC.setPin(pinBuffer);
+        setPinSessionUnlocked(true);
         showToast('PIN berhasil dibuat & diamankan!', 'success');
         unlockApp();
       } else {
@@ -2024,6 +2053,7 @@
         pinBuffer = '';
         updatePinDots();
         if (res.ok) {
+          setPinSessionUnlocked(true);
           errEl.textContent = '';
           unlockApp();
         } else {
@@ -2034,6 +2064,9 @@
   }
 
   async function unlockApp() {
+    if (!IS_DEMO_MODE) {
+      setPinSessionUnlocked(true);
+    }
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
