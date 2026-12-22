@@ -99,24 +99,24 @@ IAN-Finance-apk/
 
 | File / Folder | Fungsi |
 | :--- | :--- |
-| `fullscreen-demo/` | Folder untuk versi demo mode layar penuh (*fullscreen*)[span_1](start_span)[span_1](end_span) |
-| `fullscreen-demo/index.html` | Halaman utama demo mode layar penuh[span_2](start_span)[span_2](end_span) |
-| `README.md` | Dokumentasi proyek[span_3](start_span)[span_3](end_span) |
-| `ai.js` | Logika interaksi dengan layanan AI[span_4](start_span)[span_4](end_span) |
-| `app.js` | Logika utama aplikasi dan antarmuka[span_5](start_span)[span_5](end_span) |
-| `db.js` | Pengelolaan penyimpanan data lokal (IndexedDB)[span_6](start_span)[span_6](end_span) |
-| `demo.html` | Halaman pratinjau interaktif Live Demo (tampilan iPhone)[span_7](start_span)[span_7](end_span) |
-| `fullscreen-demo.html` | Halaman pratinjau demo layar penuh[span_8](start_span)[span_8](end_span) |
-| `icon-192.png` | Ikon aplikasi ukuran 192×192 piksel untuk PWA[span_9](start_span)[span_9](end_span) |
-| `icon-512.png` | Ikon aplikasi ukuran 512×512 piksel untuk PWA[span_10](start_span)[span_10](end_span) |
-| `index.html` | Halaman utama dan struktur dasar aplikasi[span_11](start_span)[span_11](end_span) |
-| `logo.webp` | Aset logo aplikasi[span_12](start_span)[span_12](end_span) |
-| `manifest.json` | Konfigurasi Web App Manifest (PWA)[span_13](start_span)[span_13](end_span) |
-| `security.js` | Sistem keamanan PIN dan proteksi akses[span_14](start_span)[span_14](end_span) |
-| `style.css` | Stylesheet tampilan dan tema aplikasi[span_15](start_span)[span_15](end_span) |
-| `sw.js` | Service Worker untuk caching dan PWA[span_16](start_span)[span_16](end_span) |
-| `utils.js` | Fungsi utilitas pendukung[span_17](start_span)[span_17](end_span) |
-| `worker.js` | Script Cloudflare Worker sebagai perantara permintaan AI[span_18](start_span)[span_18](end_span) |
+| `fullscreen-demo/` | Folder untuk versi demo mode layar penuh (*fullscreen*) |
+| `fullscreen-demo/index.html` | Halaman utama demo mode layar penuh |
+| `README.md` | Dokumentasi proyek |
+| `ai.js` | Logika interaksi dengan layanan AI |
+| `app.js` | Logika utama aplikasi dan antarmuka |
+| `db.js` | Pengelolaan penyimpanan data lokal (IndexedDB) |
+| `demo.html` | Halaman pratinjau interaktif Live Demo (tampilan iPhone) |
+| `fullscreen-demo.html` | Halaman pratinjau demo layar penuh |
+| `icon-192.png` | Ikon aplikasi ukuran 192×192 piksel untuk PWA |
+| `icon-512.png` | Ikon aplikasi ukuran 512×512 piksel untuk PWA |
+| `index.html` | Halaman utama dan struktur dasar aplikasi |
+| `logo.webp` | Aset logo aplikasi |
+| `manifest.json` | Konfigurasi Web App Manifest (PWA) |
+| `security.js` | Sistem keamanan PIN dan proteksi akses |
+| `style.css` | Stylesheet tampilan dan tema aplikasi |
+| `sw.js` | Service Worker untuk caching dan PWA |
+| `utils.js` | Fungsi utilitas pendukung |
+| `worker.js` | Script Cloudflare Worker sebagai perantara permintaan AI |
 
 ---
 
