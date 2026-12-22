@@ -1,13 +1,7 @@
 <div align="center">
-  <img src="logo.webp" alt="IAN Finance Logo" width="120" />
+  <img src="logo.webp" alt="IAN Finance Logo" width="115" />
   <h1>IAN Finance</h1>
-  <p><strong>Personal Finance Management Application</strong></p>
-
-  <p>
-    <img src="https://img.shields.io/badge/Theme-Amethyst_Cloud_Night-9B72CF?style=for-the-badge&labelColor=1A1423" alt="Theme" />
-    <img src="https://img.shields.io/badge/PWA-Enabled-C8B6FF?style=for-the-badge&labelColor=1A1423" alt="PWA" />
-    <img src="https://img.shields.io/badge/AI-Gemini_API-B8C0FF?style=for-the-badge&labelColor=1A1423" alt="AI" />
-  </p>
+  <p>Personal Finance Management Application • <em>Playful Soft Neo-Brutalism</em></p>
 
   <p>
     Aplikasi pencatatan dan pengelolaan keuangan pribadi berbasis digital.<br />
@@ -15,17 +9,14 @@
     memantau kondisi keuangan, serta mendapatkan analisis keuangan dengan bantuan AI.
   </p>
 
-  <p><em>Built with Playful Soft Neo-Brutalism UI and colorful pastel design.</em></p>
-
-  <br />
-
-  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
-    <img src="https://img.shields.io/badge/Live_Demo-Interactive_iPhone-9B72CF?style=for-the-badge&logo=apple&logoColor=FFFFFF&labelColor=1A1423" alt="Live Demo" />
-  </a>
-  &nbsp;
-  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/">
-    <img src="https://img.shields.io/badge/Launch_App-Direct-C8B6FF?style=for-the-badge&logo=pwa&logoColor=1A1423&labelColor=1A1423" alt="Launch App" />
-  </a>
+  <p>
+    <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
+      <img src="https://img.shields.io/badge/LIVE_DEMO-DEMO.HTML-111111?style=for-the-badge&logo=googlechrome&logoColor=FFB3C6" alt="Live Demo" />
+    </a>
+    <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/">
+      <img src="https://img.shields.io/badge/OPEN_APP-PWA-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Open App" />
+    </a>
+  </p>
 </div>
 
 ---
@@ -170,13 +161,11 @@ http://localhost:8000
 
 IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
 
-<p>
-  <img src="https://img.shields.io/badge/Android-1A1423?style=flat-square&logo=android&logoColor=C8B6FF" alt="Android" />
-  <img src="https://img.shields.io/badge/Smartphone-1A1423?style=flat-square&logoColor=FFFFFF" alt="Smartphone" />
-  <img src="https://img.shields.io/badge/Tablet-1A1423?style=flat-square&logoColor=FFFFFF" alt="Tablet" />
-  <img src="https://img.shields.io/badge/Desktop-1A1423?style=flat-square&logoColor=FFFFFF" alt="Desktop" />
-  <img src="https://img.shields.io/badge/Web_Browser-1A1423?style=flat-square&logo=googlechrome&logoColor=B8C0FF" alt="Web Browser" />
-</p>
+- Android
+- Smartphone
+- Tablet
+- Desktop
+- Web Browser
 
 ---
 
@@ -197,21 +186,11 @@ IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
     GitHub Repository: <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">https://github.com/y4nnluweh-prog/IAN-Finance-apk</a>
   </p>
   <p>
-    <a href="https://github.com/y4nnluweh-prog">
-      <img src="https://img.shields.io/badge/GitHub-1A1423?style=for-the-badge&logo=github&logoColor=C8B6FF" alt="GitHub" />
-    </a>
-    <a href="https://www.instagram.com/ynnn_rd?bqrl=MXdtZDA4bjJtdGE0eQ==">
-      <img src="https://img.shields.io/badge/Instagram-1A1423?style=for-the-badge&logo=instagram&logoColor=FFB3C6" alt="Instagram" />
-    </a>
-    <a href="https://www.tiktok.com/@ianabcdee?_r=1&_t=ZS-9CRJbO4FwZU">
-      <img src="https://img.shields.io/badge/TikTok-1A1423?style=for-the-badge&logo=tiktok&logoColor=B8C0FF" alt="TikTok" />
-    </a>
-    <a href="https://wa.me/6285143758907">
-      <img src="https://img.shields.io/badge/WhatsApp-1A1423?style=for-the-badge&logo=whatsapp&logoColor=B8F2E6" alt="WhatsApp" />
-    </a>
-    <a href="mailto:ianabcd05@gmail.com">
-      <img src="https://img.shields.io/badge/Email-1A1423?style=for-the-badge&logo=gmail&logoColor=FFE699" alt="Email" />
-    </a>
+    <a href="https://github.com/y4nnluweh-prog"><img src="https://img.shields.io/badge/GitHub-111111?style=flat-square&logo=github&logoColor=white" alt="GitHub" /></a>
+    <a href="https://www.instagram.com/ynnn_rd?bqrl=MXdtZDA4bjJtdGE0eQ=="><img src="https://img.shields.io/badge/Instagram-111111?style=flat-square&logo=instagram&logoColor=FFB3C6" alt="Instagram" /></a>
+    <a href="https://www.tiktok.com/@ianabcdee?_r=1&_t=ZS-9CRJbO4FwZU"><img src="https://img.shields.io/badge/TikTok-111111?style=flat-square&logo=tiktok&logoColor=BDE0FE" alt="TikTok" /></a>
+    <a href="https://wa.me/6285143758907"><img src="https://img.shields.io/badge/WhatsApp-111111?style=flat-square&logo=whatsapp&logoColor=B8F2E6" alt="WhatsApp" /></a>
+    <a href="mailto:ianabcd05@gmail.com"><img src="https://img.shields.io/badge/Email-111111?style=flat-square&logo=gmail&logoColor=FFE699" alt="Email" /></a>
   </p>
-  <p><em>Made with ❤️ for better financial management.</em></p>
+  <p>Made with ❤️ by <strong>@y4nnluweh-prog</strong></p>
 </div>
