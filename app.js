@@ -9,9 +9,8 @@
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
   const APP_BASE_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/';
-  // GitHub Pages: fullscreen-demo.html adalah file sejajar dengan index.html.
-  // Jangan menambahkan /index.html/ di tengah URL karena index.html adalah file, bukan folder.
-  const FULLSCREEN_DEMO_URL = `${APP_BASE_URL}fullscreen-demo.html?demo=1`;
+  // Fullscreen demo memakai folder khusus agar memiliki URL index.html sendiri.
+  const FULLSCREEN_DEMO_URL = `${APP_BASE_URL}fullscreen-demo/index.html?demo=1`;
   const LIVE_DEMO_URL = `${APP_BASE_URL}demo.html`;
   let deferredInstallPrompt = null;
 
@@ -27,7 +26,8 @@
     const path = String(window.location.pathname || '').toLowerCase().replace(/\/$/, '');
     const fileName = path.split('/').pop() || '';
     const params = new URLSearchParams(window.location.search || '');
-    return fileName === 'fullscreen-demo.html' && (params.get('demo') === '1' || params.get('mode')?.toLowerCase() === 'demo');
+    const isFullscreenRoute = fileName === 'fullscreen-demo.html' || (fileName === 'index.html' && /\/fullscreen-demo$/.test(path));
+    return isFullscreenRoute && (params.get('demo') === '1' || params.get('mode')?.toLowerCase() === 'demo');
   }
 
   if (isFullscreenDemoLocation()) window.IS_FULLSCREEN_DEMO = true;
@@ -62,7 +62,7 @@
     if (isFullscreenDemo || isLiveDemoPage()) return false;
 
     // Listener dipasang baik di browser biasa maupun standalone agar tombol CTA
-    // selalu membuka file fullscreen-demo.html, bukan index.html?demo=1.
+    // selalu membuka route fullscreen-demo/index.html, bukan halaman PIN utama.
     document.addEventListener('click', (e) => {
       const origin = e.target;
       const link = origin && typeof origin.closest === 'function'
@@ -70,7 +70,7 @@
       if (!link) return;
       const label = String(link.textContent || '').trim();
       const href = String(link.getAttribute?.('href') || link.dataset?.href || '');
-      if (/buka\s*fullscreen\s*demo/i.test(label) || /fullscreen-demo\.html/i.test(href)) {
+      if (/buka\s*fullscreen\s*demo/i.test(label) || /fullscreen-demo(?:\/index\.html|\.html)/i.test(href)) {
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
