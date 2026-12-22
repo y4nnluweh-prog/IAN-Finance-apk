@@ -154,6 +154,47 @@ http://localhost:8000
 
 ---
 
+## Konfigurasi AI (Gemini API Key & Cloudflare Workers)
+
+Agar fitur **AI Finance Assistant** dan **Scan Struk** dapat berjalan aman tanpa mengekspos API Key di kode frontend, gunakan **Cloudflare Workers** sebagai perantara (*backend proxy*) ke **Google Gemini API**.
+
+### 1. Membuat Google Gemini API Key
+
+1. Buka [Google AI Studio](https://aistudio.google.com/).
+2. Login menggunakan akun Google kamu.
+3. Pilih menu **Get API key** di panel samping.
+4. Klik **Create API key**, lalu pilih proyek yang diinginkan.
+5. Salin API Key yang dihasilkan.
+
+Contoh format API Key (**jangan bagikan atau commit ke repository publik**):
+
+```text
+AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+```
+
+### 2. Deploy Perantara Cloudflare Worker
+
+1. Login ke [Cloudflare Dashboard](https://dash.cloudflare.com/).
+2. Buka menu **Workers & Pages** → **Create** → **Create Worker**.
+3. Beri nama Worker (misalnya `ian-finance-ai-proxy`), lalu klik **Deploy**.
+4. Klik **Edit code**, ganti isinya dengan kode dari file `worker.js` pada repository ini, lalu klik **Deploy**.
+5. Buka tab **Settings** → **Variables and Secrets** → tambahkan **Secret** baru:
+   - **Name:** `GEMINI_API_KEY`
+   - **Value:** *(tempel API Key asli kamu dari Google AI Studio)*
+6. Simpan perubahan, lalu salin URL Worker milikmu.
+
+Contoh format URL Worker (proxy backend):
+
+```text
+[https://your-worker-name.your-subdomain.workers.dev](https://your-worker-name.your-subdomain.workers.dev)
+```
+
+### 3. Hubungkan ke IAN Finance
+
+Masukkan URL Worker milikmu pada pengaturan backend AI di aplikasi. Jika URL Worker belum dikonfigurasi atau tidak merespons, aplikasi tetap dapat digunakan secara normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal.
+
+---
+
 ## Keamanan
 
 - **Sistem keamanan PIN** sebagai proteksi akses aplikasi.
@@ -201,9 +242,6 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
 2. Saat notifikasi **"Instal aplikasi"** muncul, tekan **Instal**.
 3. Aplikasi akan otomatis diunduh dan terpasang di layar utama perangkatmu dalam mode *standalone*.
 
-> **Catatan AI (Asisten Keuangan & Scan Struk):**  
-> Fitur AI jarak jauh dan Scan Struk menggunakan **Cloudflare Workers** (`https://ian-finance-apk.y4nnluweh.workers.dev`) sebagai perantara ke **Google Gemini API** (API Key disimpan sebagai *secret* di backend). Jika endpoint AI belum dikonfigurasi atau tidak merespons, aplikasi tetap berjalan normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal tanpa mengganggu data pengguna.
-
 ---
 
 <div align="center">
@@ -212,7 +250,7 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
     &nbsp;IAN Tech
   </h3>
   <p>
-    Developed by <a href="https://github.com/y4nnluweh-prog">@y4nnluweh-prog</strong></a><br />
+    Developed by <a href="https://github.com/y4nnluweh-prog"><strong>@y4nnluweh-prog</strong></a><br />
     GitHub Repository: <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">https://github.com/y4nnluweh-prog/IAN-Finance-apk</a>
   </p>
   <p>
