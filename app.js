@@ -62,9 +62,51 @@
     );
   }
 
+  function isFullscreenDemoPageAllowed() {
+    // Menu "Buka Fullscreen Demo" HANYA boleh diakses dari halaman web demo (demo.html) dan BUKAN di dalam APK/Standalone
+    return !isRunningInsideApkOrStandalone() && /demo\.html/i.test(window.location.pathname || '');
+  }
+
+  function isFullscreenDemoElement(el) {
+    if (!el) return false;
+    const text = String(el.textContent || '').trim();
+    const href = String(el.getAttribute?.('href') || el.dataset?.href || '');
+    return (
+      /buka\s*fullscreen\s*demo/i.test(text) ||
+      /fullscreen.*demo/i.test(text) ||
+      (el.hasAttribute?.('data-demo-only') && !isFullscreenDemoPageAllowed()) ||
+      (/demo\.html|demo=1|mode=demo/i.test(href) && !isFullscreenDemoPageAllowed())
+    );
+  }
+
+  function hideFullscreenDemoElements() {
+    if (isFullscreenDemoPageAllowed()) return;
+    document.querySelectorAll('a, button, [data-demo-only], [data-href*="demo"]').forEach((el) => {
+      if (isFullscreenDemoElement(el)) {
+        el.remove();
+      }
+    });
+  }
+
   function enforceNoLiveDemoInApp() {
     const isApk = isRunningInsideApkOrStandalone();
-    if (!isApk) return false;
+
+    // Hapus elemen "Buka Fullscreen Demo" jika bukan di halaman web demo.html
+    hideFullscreenDemoElements();
+
+    if (!isApk) {
+      // Di browser biasa (bukan APK/Standalone), tetap cegah klik tombol fullscreen demo jika bukan di demo.html
+      document.addEventListener('click', (e) => {
+        if (isFullscreenDemoPageAllowed()) return;
+        const target = e.target.closest('a, button, [data-demo-only], [data-href*="demo"]');
+        if (target && isFullscreenDemoElement(target)) {
+          e.preventDefault();
+          e.stopPropagation();
+          showToast('Menu Buka Fullscreen Demo hanya tersedia di halaman Web Demo.', 'warn');
+        }
+      }, true);
+      return false;
+    }
 
     // Bersihkan/blokir akses URL demo langsung saat berada di dalam aplikasi standalone/APK
     if (isDemoLocation()) {
@@ -79,13 +121,13 @@
       }
     });
 
-    // Blokir klik tautan apa pun yang mengarah ke demo live
+    // Blokir klik tautan/tombol apa pun yang mengarah ke demo live atau fullscreen demo
     document.addEventListener('click', (e) => {
-      const link = e.target.closest('a[href*="demo.html"], a[href*="demo=1"], a[href*="mode=demo"], [data-href*="demo.html"], [data-href*="demo=1"]');
-      if (link) {
+      const link = e.target.closest('a[href*="demo.html"], a[href*="demo=1"], a[href*="mode=demo"], [data-href*="demo.html"], [data-href*="demo=1"], a, button, [data-demo-only]');
+      if (link && isFullscreenDemoElement(link)) {
         e.preventDefault();
         e.stopPropagation();
-        showToast('Mode Live Demo dinonaktifkan di dalam aplikasi.', 'warn');
+        showToast('Mode Live Demo & Fullscreen Demo dinonaktifkan di dalam aplikasi.', 'warn');
       }
     }, true);
 
@@ -101,11 +143,6 @@
         return origOpen.call(this, url, ...args);
       };
     }
-
-    // Hapus elemen/link demo jika ada di DOM
-    document.querySelectorAll('a[href*="demo.html"], a[href*="demo=1"], [data-demo-only]').forEach((el) => {
-      el.remove();
-    });
 
     return false;
   }
@@ -673,6 +710,7 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
+    hideFullscreenDemoElements();
     bindGlobalEvents();
 
     if (IS_DEMO_MODE) {
@@ -2073,6 +2111,7 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
+    hideFullscreenDemoElements();
     syncScanDockVisibility();
     resetIdleTimer();
     await navigate(currentPage);
@@ -2131,6 +2170,7 @@
       drawerBackdrop?.classList.remove('hidden');
       syncSidebarProfileDock();
       ensureBottomCenterScanButton().catch(() => {});
+      hideFullscreenDemoElements();
       syncScanDockVisibility();
     };
     const closeDrawer = () => {
@@ -2155,6 +2195,7 @@
   function openModal(html) {
     document.getElementById('modal-body').innerHTML = html;
     document.getElementById('modal-backdrop').classList.remove('hidden');
+    hideFullscreenDemoElements();
     syncScanDockVisibility();
   }
   function closeModal() {
@@ -2302,6 +2343,7 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
+    hideFullscreenDemoElements();
     syncScanDockVisibility();
 
     switch (page) {
@@ -2319,6 +2361,7 @@
       case 'notification_detail': await renderNotificationDetailPage(); break;
       case 'settings': await renderSettings(); break;
     }
+    hideFullscreenDemoElements();
     replayPageMotion();
   }
 
