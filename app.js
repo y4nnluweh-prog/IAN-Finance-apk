@@ -9,7 +9,9 @@
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
 
-  const FULLSCREEN_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/index.html?demo=1';
+  // Halaman fullscreen demo dibuat terpisah dari index.html agar tidak memakai entry halaman aplikasi.
+  // Parameter demo=1 tetap dipakai sebagai penanda mode demo read-only.
+  const FULLSCREEN_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/fullscreen-demo.html?demo=1';
   const LIVE_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html';
 
   // Session unlock key: bertahan saat halaman di-refresh, otomatis hilang saat aplikasi ditutup/dihapus dari recent apps
@@ -54,13 +56,20 @@
 
   function isFullscreenDemoLocation() {
     const search = window.location.search || '';
+    const path = window.location.pathname || '';
     const params = new URLSearchParams(search);
-    return params.get('demo') === '1' || /mode=demo/i.test(search);
+
+    // Mendukung kedua penanda: URL lama index.html?demo=1 dan file fullscreen-demo.html.
+    return (
+      /(?:^|\/)fullscreen-demo\.html$/i.test(path) ||
+      params.get('demo') === '1' ||
+      /mode=demo/i.test(search)
+    );
   }
 
   function isLiveDemoPage() {
     const path = window.location.pathname || '';
-    return /demo\.html/i.test(path);
+    return /(?:^|\/)demo\.html$/i.test(path);
   }
 
   function isDemoLocation() {
@@ -69,7 +78,7 @@
   }
 
   function isFullscreenDemoPageAllowed() {
-    // Fullscreen Demo boleh dibuka dari halaman demo.html maupun di halaman fullscreen demo itu sendiri
+    // Halaman demo live dan fullscreen demo adalah dua halaman terpisah yang sama-sama diizinkan.
     return isLiveDemoPage() || isFullscreenDemoLocation();
   }
 
@@ -96,16 +105,39 @@
   }
 
   function enforceNoLiveDemoInApp() {
-    // Arahkan klik tombol/tautan "Buka Fullscreen Demo" langsung ke halaman fullscreen demo terpisah (?demo=1)
+    // Buka fullscreen-demo.html sebagai halaman browser terpisah, bukan mengganti konten
+    // di dalam konteks aplikasi standalone/WebView yang sedang menampilkan layar PIN.
     document.addEventListener('click', (e) => {
-      const target = e.target.closest('a, button, [data-demo-only], [data-href*="demo"]');
+      const rawTarget = e.target;
+      const target = rawTarget && typeof rawTarget.closest === 'function'
+        ? rawTarget.closest('a, button, [data-demo-only], [data-href*="demo"]')
+        : null;
       if (!target) return;
+
       const text = String(target.textContent || '').trim();
       const href = String(target.getAttribute?.('href') || target.dataset?.href || '');
-      if (/buka\s*fullscreen\s*demo/i.test(text) || /fullscreen.*demo/i.test(text) || /demo=1|mode=demo/i.test(href)) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.location.href = FULLSCREEN_DEMO_URL;
+      const isFullscreenLink =
+        /buka\s*fullscreen\s*demo/i.test(text) ||
+        /fullscreen.*demo/i.test(text) ||
+        /fullscreen-demo\.html|demo=1|mode=demo/i.test(href) ||
+        target.hasAttribute?.('data-demo-only');
+
+      if (!isFullscreenLink) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+
+      // target=_blank meminta browser membuka tab/konteks browser baru.
+      // Fallback navigasi dipakai bila popup diblokir atau window.open tidak tersedia.
+      let opened = null;
+      try {
+        opened = window.open(FULLSCREEN_DEMO_URL, '_blank');
+        if (opened) opened.opener = null;
+      } catch (_) {}
+
+      if (!opened) {
+        window.location.assign(FULLSCREEN_DEMO_URL);
       }
     }, true);
 
