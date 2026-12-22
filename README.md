@@ -154,44 +154,71 @@ http://localhost:8000
 
 ---
 
-## Konfigurasi AI (Gemini API Key & Cloudflare Workers)
+## Konfigurasi AI (Google Gemini API Key & Cloudflare Workers)
 
-Agar fitur **AI Finance Assistant** dan **Scan Struk** dapat berjalan aman tanpa mengekspos API Key di kode frontend, gunakan **Cloudflare Workers** sebagai perantara (*backend proxy*) ke **Google Gemini API**.
+Agar fitur **AI Finance Assistant** dan **Scan Struk** dapat berjalan aman tanpa mengekspos API Key di kode frontend, gunakan **Cloudflare Workers** sebagai *backend proxy* menuju **Google Gemini API**.
 
-### 1. Membuat Google Gemini API Key
+### Tahap 1 — Membuat Google Gemini API Key
 
 1. Buka [Google AI Studio](https://aistudio.google.com/).
 2. Login menggunakan akun Google kamu.
-3. Pilih menu **Get API key** di panel samping.
-4. Klik **Create API key**, lalu pilih proyek yang diinginkan.
-5. Salin API Key yang dihasilkan.
+3. Klik menu **Get API key** pada panel sebelah kiri (atau pojok kanan atas).
+4. Klik tombol **Create API key**.
+5. Pilih project Google Cloud yang sudah ada, atau pilih **Create API key in new project** jika belum punya.
+6. Setelah kunci dibuat, klik **Copy** untuk menyalin API Key tersebut.
+7. Simpan API Key di tempat yang aman.
 
-Contoh format API Key (**jangan bagikan atau commit ke repository publik**):
+Contoh format API Key (**jangan pernah dibagikan atau di-commit ke GitHub publik**):
 
 ```text
 AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 ```
 
-### 2. Deploy Perantara Cloudflare Worker
+### Tahap 2 — Membuat & Deploy Cloudflare Worker
 
-1. Login ke [Cloudflare Dashboard](https://dash.cloudflare.com/).
-2. Buka menu **Workers & Pages** → **Create** → **Create Worker**.
-3. Beri nama Worker (misalnya `ian-finance-ai-proxy`), lalu klik **Deploy**.
-4. Klik **Edit code**, ganti isinya dengan kode dari file `worker.js` pada repository ini, lalu klik **Deploy**.
-5. Buka tab **Settings** → **Variables and Secrets** → tambahkan **Secret** baru:
-   - **Name:** `GEMINI_API_KEY`
-   - **Value:** *(tempel API Key asli kamu dari Google AI Studio)*
-6. Simpan perubahan, lalu salin URL Worker milikmu.
-
-Contoh format URL Worker (proxy backend):
+1. Daftar atau login ke [Cloudflare Dashboard](https://dash.cloudflare.com/).
+2. Pada menu samping, pilih **Workers & Pages**.
+3. Klik **Create** → pilih tab **Workers** → klik **Create Worker**.
+4. Beri nama Worker bebas sesuai keinginanmu, misalnya:
 
 ```text
-[https://your-worker-name.your-subdomain.workers.dev](https://your-worker-name.your-subdomain.workers.dev)
+my-ai-proxy
 ```
 
-### 3. Hubungkan ke IAN Finance
+5. Klik **Deploy** untuk membuat Worker kosong terlebih dahulu.
+6. Setelah berhasil, klik **Edit code**.
+7. Hapus seluruh kode bawaan di editor, lalu salin dan tempel seluruh isi file `worker.js` dari repository ini.
+8. Klik tombol **Deploy** di pojok kanan atas untuk menyimpan kode proxy.
 
-Masukkan URL Worker milikmu pada pengaturan backend AI di aplikasi. Jika URL Worker belum dikonfigurasi atau tidak merespons, aplikasi tetap dapat digunakan secara normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal.
+### Tahap 3 — Menyimpan API Key sebagai Secret (Wajib)
+
+Agar API Key tidak terbaca oleh siapa pun di kode program:
+
+1. Kembali ke halaman pengaturan Worker kamu.
+2. Buka tab **Settings** → pilih bagian **Variables and Secrets**.
+3. Klik tombol **Add**.
+4. Pilih tipe **Secret** (bukan Plaintext/Text biasa).
+5. Isi data berikut:
+   - **Variable name:** `GEMINI_API_KEY`
+   - **Value:** *(tempel API Key asli kamu dari Google AI Studio)*
+6. Klik **Deploy** / **Save** untuk menerapkan secret tersebut.
+
+### Tahap 4 — Menyalin URL Worker & Menghubungkan ke Aplikasi
+
+1. Kembali ke halaman **Overview** Worker kamu di Cloudflare.
+2. Salin URL Worker yang muncul pada bagian domain (akhiran `.workers.dev`).
+
+Contoh format URL Worker:
+
+```text
+[https://my-ai-proxy.nama-akun.workers.dev](https://my-ai-proxy.nama-akun.workers.dev)
+```
+
+3. Buka aplikasi **IAN Finance** → masuk ke menu **Pengaturan / Profil**.
+4. Tempel URL Worker tersebut pada kolom **Endpoint / Backend AI URL**.
+5. Simpan pengaturan, lalu uji fitur **AI Finance Assistant** atau **Scan Struk**.
+
+> **Catatan:** Jika URL Worker belum diisi, salah ketik, atau kuota API Key sedang habis, aplikasi tetap berjalan normal dengan penyimpanan lokal (**IndexedDB**) dan analisis lokal tanpa menghapus data pengguna.
 
 ---
 
