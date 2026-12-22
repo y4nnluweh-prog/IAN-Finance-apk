@@ -8,24 +8,21 @@
     IAN Finance membantu pengguna mencatat transaksi, mengelola pemasukan dan pengeluaran,<br />
     memantau kondisi keuangan, serta mendapatkan analisis keuangan dengan bantuan AI.
   </p>
-
-  <p>
-    <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
-      <img src="https://img.shields.io/badge/LIVE_DEMO-DEMO.HTML-111111?style=for-the-badge&logo=googlechrome&logoColor=FFB3C6" alt="Live Demo" />
-    </a>
-    <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/">
-      <img src="https://img.shields.io/badge/OPEN_APP-PWA-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Open App" />
-    </a>
-  </p>
 </div>
 
 ---
 
 ## Live Preview
 
-> **Live Demo Interaktif:** [**Buka IAN Finance Demo**](https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html)  
-> **Link langsung:** https://y4nnluweh-prog.github.io/IAN-Finance-apk/
->
+<p>
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html">
+    <img src="https://img.shields.io/badge/LIVE_DEMO-DEMO.HTML-111111?style=for-the-badge&logo=googlechrome&logoColor=FFB3C6" alt="Live Demo" />
+  </a>
+  <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/">
+    <img src="https://img.shields.io/badge/OPEN_APP-PWA-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Open App" />
+  </a>
+</p>
+
 > Nikmati pengalaman menggunakan IAN Finance melalui tampilan demo yang praktis dan mudah dijelajahi.
 
 *(Catatan: Tampilan berikut merupakan representasi antarmuka IAN Finance yang memperlihatkan desain dashboard serta beberapa komponen utama aplikasi.)*
