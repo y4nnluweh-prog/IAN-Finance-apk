@@ -8,7 +8,34 @@
     IAN Finance membantu pengguna mencatat transaksi, mengelola pemasukan dan pengeluaran,<br />
     memantau kondisi keuangan, serta mendapatkan analisis keuangan dengan bantuan AI.
   </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/Platform-Web_/_PWA-111111?style=flat-square" alt="Platform Web/PWA" />
+    <img src="https://img.shields.io/badge/Storage-IndexedDB-111111?style=flat-square" alt="Storage IndexedDB" />
+    <img src="https://img.shields.io/badge/AI-Gemini_API-111111?style=flat-square" alt="AI Gemini API" />
+    <img src="https://img.shields.io/badge/Bahasa-Indonesia-111111?style=flat-square" alt="Bahasa Indonesia" />
+  </p>
 </div>
+
+---
+
+## Daftar Isi
+
+- [Live Preview](#live-preview)
+- [Fitur Utama](#fitur-utama)
+- [Design System](#design-system)
+- [Teknologi](#teknologi)
+- [Struktur Proyek](#struktur-proyek)
+- [Menjalankan Aplikasi](#menjalankan-aplikasi)
+- [Konfigurasi AI (Google Gemini API Key & Cloudflare Workers)](#konfigurasi-ai-google-gemini-api-key--cloudflare-workers)
+- [Keamanan](#keamanan)
+- [Platform](#platform)
+- [Panduan Penggunaan Singkat](#panduan-penggunaan-singkat)
+- [Troubleshooting (FAQ)](#troubleshooting-faq)
+- [Pengembangan Selanjutnya](#pengembangan-selanjutnya)
+- [Unduh Aplikasi (Standalone / PWA)](#unduh-aplikasi-standalone--pwa)
+- [Kontribusi](#kontribusi)
+- [Developer](#developer)
 
 ---
 
@@ -25,7 +52,7 @@
 
 > Nikmati pengalaman menggunakan IAN Finance melalui tampilan demo yang praktis dan mudah dijelajahi.
 
-*(Catatan: Tampilan berikut merupakan representasi antarmuka IAN Finance yang memperlihatkan desain dashboard serta beberapa komponen utama aplikasi.)*
+*(Catatan: Tampilan demo bersifat read-only dengan data contoh sehingga aman dijelajahi tanpa perlu membuat akun atau memasukkan PIN.)*
 
 ---
 
@@ -50,12 +77,14 @@
 
 **Playful Soft Neo-Brutalism + Kawaii UI**
 
-- Warna pastel yang colorful.
-- Border tebal dan tegas.
-- Hard offset shadow.
-- Rounded corners.
-- Tampilan modern dan responsif.
-- Navigasi sederhana dan intuitif.
+| Karakteristik | Keterangan |
+| :--- | :--- |
+| **Warna** | Warna pastel yang colorful dan ramah di mata |
+| **Border** | Border tebal dan tegas khas Neo-Brutalism |
+| **Bayangan** | Hard offset shadow untuk kedalaman visual |
+| **Sudut** | Rounded corners yang lembut dan modern |
+| **Tata Letak** | Responsif untuk layar smartphone, tablet, dan desktop |
+| **Navigasi** | Sederhana, jelas, dan intuitif |
 
 ---
 
@@ -122,7 +151,7 @@ IAN-Finance-apk/
 
 ## Menjalankan Aplikasi
 
-Proyek ini adalah aplikasi web statis tanpa `package.json` atau script `npm`. Jalankan secara lokal dengan langkah berikut:
+Proyek ini adalah aplikasi web statis tanpa `package.json` atau script `npm`. Pastikan **Python 3** sudah terpasang di perangkat kamu, lalu jalankan langkah berikut:
 
 **1. Clone repository**
 
@@ -245,6 +274,28 @@ IAN Finance adalah aplikasi web/PWA responsif yang dapat diakses melalui:
 
 ---
 
+## Panduan Penggunaan Singkat
+
+1. **Akses Aplikasi:** Buka [IAN Finance](https://y4nnluweh-prog.github.io/IAN-Finance-apk/) atau coba [Live Demo](https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html).
+2. **Keamanan PIN:** Pada mode normal, masukkan/atur PIN untuk melindungi akses ke data keuanganmu.
+3. **Catat Transaksi:** Tambahkan pemasukan dan pengeluaran secara manual atau gunakan fitur **Scan Struk**.
+4. **Pantau & Analisis:** Lihat ringkasan di **Dashboard Keuangan**, cek arus kas di **Statistik**, dan gunakan **AI Finance Assistant** untuk wawasan keuangan.
+5. **Tabungan & Pengingat:** Atur target tabungan serta jadwal **Pengingat Cicilan** dan **Servis Kendaraan**.
+6. **Laporan:** Ekspor ringkasan keuangan ke format **PDF** saat dibutuhkan.
+
+---
+
+## Troubleshooting (FAQ)
+
+| Kendala | Solusi |
+| :--- | :--- |
+| **Layar PIN muncul terus saat membuka Demo** | Pastikan kamu membuka URL demo (`demo.html` atau `fullscreen-demo/`), bukan URL aplikasi utama. |
+| **Tombol Instal PWA tidak muncul** | Pastikan menggunakan browser yang mendukung PWA (seperti Google Chrome) melalui **HTTPS** atau `localhost`. |
+| **AI Assistant hanya menampilkan analisis lokal** | Periksa kembali URL Cloudflare Worker pada menu Pengaturan/Profil, pastikan secret `GEMINI_API_KEY` sudah disimpan, dan kuota API Key masih tersedia. |
+| **Data tidak tersinkron antarperangkat** | Saat ini data disimpan secara lokal di **IndexedDB** masing-masing perangkat. Fitur sinkronisasi cloud otomatis masih masuk dalam roadmap pengembangan. |
+
+---
+
 ## Pengembangan Selanjutnya
 
 - [ ] Login menggunakan Google.
@@ -270,6 +321,14 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
 3. Aplikasi akan otomatis diunduh dan terpasang di layar utama perangkatmu dalam mode *standalone*.
 
 ---
+
+## Kontribusi
+
+Saran, laporan bug, dan ide fitur baru sangat terbuka. Kamu bisa membuat **Issue** baru di repository ini atau menghubungi developer melalui tautan kontak di bawah.
+
+---
+
+## Developer
 
 <div align="center">
   <h3>
