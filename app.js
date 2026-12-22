@@ -11,9 +11,6 @@
   const APK_FILE_NAME = 'IAN-Finance.apk';
 
   let deferredInstallPrompt = null;
-  // ?install=1 membuka halaman Profil agar tombol pemasangan mudah ditemukan.
-  // Browser tetap mensyaratkan ketukan pengguna untuk menampilkan dialog install.
-  const INSTALL_REQUESTED = new URLSearchParams(window.location.search).get('install') === '1';
 
   function isRunningInsideApkOrStandalone() {
     const ua = navigator.userAgent || '';
@@ -120,7 +117,7 @@
     !isRunningInsideApkOrStandalone() &&
     (Boolean(SEC?.isDemoMode) || isDemoLocation());
 
-  let currentPage = INSTALL_REQUESTED ? 'settings' : 'dashboard';
+  let currentPage = 'dashboard';
   let activeNotificationDetail = null;
   let pinBuffer = '';
   let pinSetupMode = false;
@@ -3718,15 +3715,6 @@
       }
     });
 
-    const installStatus = document.getElementById('apk-download-status');
-    const installButton = document.getElementById('btn-download-apk');
-    if (INSTALL_REQUESTED && installStatus && installButton) {
-      installButton.textContent = deferredInstallPrompt ? '📲 Pasang Aplikasi Sekarang' : '📲 Lihat Cara Memasang';
-      installStatus.textContent = deferredInstallPrompt
-        ? 'Aplikasi siap dipasang. Tekan tombol ini untuk membuka konfirmasi pemasangan.'
-        : 'Untuk memasang, tekan tombol ini. Jika dialog otomatis belum tersedia, ikuti petunjuk browser yang muncul.';
-    }
-
     document.getElementById('btn-download-apk')?.addEventListener('click', async () => {
       const statusEl = document.getElementById('apk-download-status');
       const btn = document.getElementById('btn-download-apk');
@@ -3735,10 +3723,8 @@
       try {
         // 1) Prioritas utama: Install otomatis sebagai aplikasi standalone (PWA / WebAPK)
         if (deferredInstallPrompt) {
-          const installEvent = deferredInstallPrompt;
-          deferredInstallPrompt = null;
-          await installEvent.prompt();
-          const { outcome } = await installEvent.userChoice;
+          deferredInstallPrompt.prompt();
+          const { outcome } = await deferredInstallPrompt.userChoice;
           if (outcome === 'accepted') {
             if (statusEl) {
               statusEl.style.color = 'var(--income)';
@@ -3751,6 +3737,7 @@
               statusEl.textContent = 'Pemasangan dibatalkan. Anda bisa mencoba lagi kapan saja.';
             }
           }
+          deferredInstallPrompt = null;
           return;
         }
 
