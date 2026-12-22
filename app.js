@@ -9,8 +9,7 @@
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
 
-  // Halaman fullscreen berada di folder fullscreen-demo dengan index.html sendiri.
-  // Gunakan URL folder baru, bukan index.html utama atau fullscreen-demo.html di root.
+  // Satu sumber kebenaran URL Fullscreen Demo (folder fullscreen-demo terpisah dari root index.html)
   const FULLSCREEN_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/fullscreen-demo/index.html?demo=1';
   const LIVE_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html';
 
@@ -55,10 +54,17 @@
   }
 
   function isFullscreenDemoLocation() {
-    const path = String(window.location.pathname || '').toLowerCase().replace(/\/$/, '');
-    const fileName = path.split('/').pop() || '';
+    const rawPath = String(window.location.pathname || '').toLowerCase();
+    const cleanPath = rawPath.replace(/\/$/, '');
+    const fileName = cleanPath.split('/').pop() || '';
     const params = new URLSearchParams(window.location.search || '');
-    return (fileName === 'index.html' && /\/fullscreen-demo\/$/i.test(String(window.location.pathname || ''))) || fileName === 'fullscreen-demo.html' || params.get('demo') === '1' || params.get('mode')?.toLowerCase() === 'demo';
+    return (
+      Boolean(window.IS_FULLSCREEN_DEMO) ||
+      /\/fullscreen-demo(\/index\.html)?$/i.test(cleanPath) ||
+      fileName === 'fullscreen-demo.html' ||
+      params.get('demo') === '1' ||
+      params.get('mode')?.toLowerCase() === 'demo'
+    );
   }
 
   function isLiveDemoPage() {
@@ -84,14 +90,15 @@
       /buka\s*fullscreen\s*demo/i.test(text) ||
       /fullscreen.*demo/i.test(text) ||
       el.hasAttribute?.('data-demo-only') ||
-      /demo=1|mode=demo/i.test(href)
+      el.hasAttribute?.('data-fullscreen-demo') ||
+      /demo=1|mode=demo|fullscreen-demo/i.test(href)
     );
   }
 
   function hideFullscreenDemoElements() {
-    // Di dalam aplikasi utama (bukan demo.html dan bukan ?demo=1), sembunyikan tombol fullscreen demo agar bersih
+    // Di dalam aplikasi utama (bukan demo.html dan bukan fullscreen-demo/index.html?demo=1), sembunyikan tombol fullscreen demo
     if (isFullscreenDemoPageAllowed()) return;
-    document.querySelectorAll('a, button, [data-demo-only], [data-href*="demo"]').forEach((el) => {
+    document.querySelectorAll('a, button, [data-demo-only], [data-fullscreen-demo], [data-href*="demo"]').forEach((el) => {
       if (isFullscreenDemoElement(el)) {
         el.remove();
       }
@@ -100,7 +107,7 @@
 
   function enforceNoLiveDemoInApp() {
     // Satu sumber URL untuk seluruh pemicu Fullscreen Demo.
-    // Mencakup anchor, button, elemen dengan role=button, data-href, dan tombol dinamis.
+    // Mencakup anchor, button, elemen dengan role=button, data-href, onclick, dan tombol dinamis.
     const isFullscreenDemoTrigger = (el) => {
       if (!el || el.nodeType !== 1) return false;
       const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -117,7 +124,7 @@
         /buka\s*fullscreen(?:\s*demo)?/i.test(text) ||
         /fullscreen\s*demo/i.test(text) ||
         /fullscreen[-_/]?demo/i.test(href) ||
-        /index\.html\?demo=1|demo=1|mode=demo/i.test(href) && /fullscreen/i.test(text + ' ' + href) ||
+        (/index\.html\?demo=1|demo=1|mode=demo/i.test(href) && /fullscreen/i.test(text + ' ' + href)) ||
         /fullscreen[-_/]?demo|index\.html\?demo=1/i.test(action) ||
         el.hasAttribute?.('data-fullscreen-demo')
       );
@@ -154,7 +161,10 @@
         }
         if (el.hasAttribute?.('data-href')) el.setAttribute('data-href', FULLSCREEN_DEMO_URL);
         if (el.hasAttribute?.('formaction')) el.setAttribute('formaction', FULLSCREEN_DEMO_URL);
-        el.dataset && (el.dataset.fullscreenDemoUrl = FULLSCREEN_DEMO_URL);
+        if (el.hasAttribute?.('onclick')) {
+          el.setAttribute('onclick', `window.location.assign('${FULLSCREEN_DEMO_URL}'); return false;`);
+        }
+        if (el.dataset) el.dataset.fullscreenDemoUrl = FULLSCREEN_DEMO_URL;
       });
     };
 
@@ -217,7 +227,7 @@
     }
   });
 
-  // Mode demo aktif di halaman demo.html maupun di halaman fullscreen demo (?demo=1)
+  // Mode demo aktif di halaman demo.html maupun di halaman fullscreen-demo/index.html?demo=1
   const IS_DEMO_MODE = Boolean(SEC?.isDemoMode) || isDemoLocation();
 
   let currentPage = 'dashboard';
@@ -392,7 +402,7 @@
       '<span>DEMO MODE</span>' +
       '<div style="display:flex;align-items:center;gap:6px;">' +
       (!isFullscreenDemoLocation()
-        ? `<a href="${FULLSCREEN_DEMO_URL}" style="background:#c8e6c9;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap;">Buka Fullscreen</a>`
+        ? `<a href="${FULLSCREEN_DEMO_URL}" data-fullscreen-demo="1" style="background:#c8e6c9;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap;">Buka Fullscreen Demo</a>`
         : '') +
       '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>' +
       '</div>';
@@ -1334,8 +1344,10 @@
     if (!base64) return null;
 
     const prompt =
-      'Baca struk belanja ini dengan akurat (anti-slop: jangan mengarang nominal atau kategori). ' +
-      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Struk Belanja | Struk Pulsa / Kuota / Wifi | Struk Jajan (MOMOYO) | Struk Jajan (GACOAN) | Struk Jajan (SOUR SALLY) | Struk Jajan (J.CO) | Struk Transportasi | Struk Tagihan"}';
+      'Baca struk belanja ini secara faktual. ' +
+      'Aturan anti-slop ketat: jangan mengarang nominal, tanggal, atau nama toko yang tidak tertulis jelas. Jika total tidak terbaca, isi 0. ' +
+      'Balas HANYA JSON valid tanpa teks pengantar/penutup/markdown: ' +
+      '{"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Struk Belanja | Struk Pulsa / Kuota / Wifi | Struk Jajan (MOMOYO) | Struk Jajan (GACOAN) | Struk Jajan (SOUR SALLY) | Struk Jajan (J.CO) | Struk Transportasi | Struk Tagihan"}';
 
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const killer = setTimeout(() => ctrl?.abort(), 3800);
@@ -2263,19 +2275,20 @@
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
       .replace(/#{1,6}\s*/g, '')
+      .replace(/^>\s*/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
     const slopOpeners = [
       /^(tentu saja|tentu|baiklah|baik|halo|hai|dengan senang hati|sebagai asisten ai|sebagai model bahasa|berdasarkan pertanyaan anda|pertanyaan yang bagus)[,!:.!\s-]*/i,
-      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah)[:\s-]*/i
+      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah|oh, tentu)[:\s-]*/i
     ];
     for (const rx of slopOpeners) {
       cleaned = cleaned.replace(rx, '').trim();
     }
 
     const slopClosers = [
-      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan)[\s\S]*$/i
+      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan|silakan tanyakan jika perlu)[\s\S]*$/i
     ];
     for (const rx of slopClosers) {
       cleaned = cleaned.replace(rx, '').trim();
