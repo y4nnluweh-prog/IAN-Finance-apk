@@ -193,7 +193,7 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
 
 <p>
   <a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/?install=1">
-    <img src="https://img.shields.io/badge/INSTALL_APLIKASI_•_MODE_STANDALONE-111111?style=for-the-badge&logo=pwa&logoColor=B8F2E6" alt="Install Aplikasi Mode Standalone" />
+    <img src="https://img.shields.io/badge/⬇_INSTALL_APLIKASI_•_MODE_STANDALONE-111111?style=for-the-badge" alt="Install Aplikasi Mode Standalone" />
   </a>
 </p>
 
