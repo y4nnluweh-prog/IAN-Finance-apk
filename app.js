@@ -55,8 +55,9 @@
   // Tandai halaman fullscreen demo sejak awal, sebelum inisialisasi PIN maupun database.
   // Nama file diperiksa secara spesifik agar demo.html tidak tertukar dengan fullscreen-demo.html.
   function isFullscreenDemoLocation() {
-    const path = String(window.location.pathname || '').toLowerCase();
-    const fileName = path.split('/').pop() || '';
+    const path = String(window.location.pathname || '').toLowerCase().replace(/\/$/, '');
+    let fileName = path.split('/').pop() || '';
+    try { fileName = decodeURIComponent(fileName); } catch (_) {}
     const params = new URLSearchParams(window.location.search || '');
     return (
       fileName === 'fullscreen-demo.html' ||
@@ -109,16 +110,44 @@
   }
 
   function openFullscreenDemoInBrowser() {
-    // Jangan gunakan location.href: pada PWA hal itu menavigasi di jendela standalone yang sama.
-    // window.open dipanggil sinkron dari gesture klik agar browser dapat membuka konteks/tab terpisah.
-    const opened = window.open(FULLSCREEN_DEMO_URL, '_blank');
-    if (opened) {
-      try { opened.opener = null; } catch (_) {}
-      return true;
+    // Android: gunakan ACTION_VIEW intent yang ditujukan ke Chrome. Ini berbeda dari
+    // window.open(URL satu-origin), yang dapat dipertahankan di jendela PWA/standalone.
+    // URL tujuan tetap halaman HTML terpisah dan tidak mengubah URL demo.html.
+    const targetUrl = FULLSCREEN_DEMO_URL;
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
+
+    if (isAndroid) {
+      try {
+        const target = new URL(targetUrl);
+        const intentUrl =
+          `intent://${target.host}${target.pathname}${target.search}` +
+          '#Intent;scheme=https;action=android.intent.action.VIEW;' +
+          'category=android.intent.category.BROWSABLE;' +
+          'package=com.android.chrome;end';
+
+        // Navigasi intent dilakukan langsung dalam gesture klik pengguna.
+        // Chrome akan membuka URL tersebut sebagai halaman browser biasa, bukan route PWA.
+        window.location.href = intentUrl;
+        return true;
+      } catch (_) {
+        // Lanjut ke fallback browser standar.
+      }
     }
 
-    // Jika popup diblokir, jangan fallback ke halaman aplikasi/PIN karena itu mengulang masalah lama.
-    showToast('Browser memblokir tab baru. Izinkan pop-up untuk membuka Fullscreen Demo di browser.', 'warn');
+    // Browser non-Android atau perangkat tanpa handler intent: minta tab baru.
+    try {
+      const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (opened) {
+        try { opened.opener = null; } catch (_) {}
+        return true;
+      }
+    } catch (_) {}
+
+    // Jangan pernah mengganti halaman demo live dengan index.html atau halaman PIN.
+    showToast(
+      'Browser tidak mengizinkan pembukaan halaman baru. Buka tautan Fullscreen Demo di Chrome.',
+      'warning'
+    );
     return false;
   }
 
