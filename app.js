@@ -372,12 +372,11 @@
       'position:fixed;top:0;left:0;right:0;z-index:2500;background:#fff1b8;color:#1e1b2e;' +
       'border-bottom:2.5px solid #1e1b2e;padding:6px 12px;display:flex;align-items:center;' +
       'justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800;';
+    // Banner dibuat konsisten pada live demo dan fullscreen demo.
+    // Tidak ada tombol kembali/tautan silang agar fullscreen demo tetap berdiri sendiri.
     bar.innerHTML =
-      `<span>${isFullscreenDemoLocation() ? 'FULLSCREEN DEMO MODE' : 'DEMO MODE'}</span>` +
+      '<span>DEMO MODE</span>' +
       '<div style="display:flex;align-items:center;gap:6px;">' +
-      (isFullscreenDemoLocation()
-        ? `<a href="${LIVE_DEMO_URL}" style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap;">Kembali ke Demo</a>`
-        : `<a href="${FULLSCREEN_DEMO_URL}" style="background:#c8e6c9;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap;">Buka Fullscreen</a>`) +
       '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>' +
       '</div>';
     document.body.prepend(bar);
