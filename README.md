@@ -207,7 +207,10 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
 ---
 
 <div align="center">
-  <h3>IAN Tech</h3>
+  <h3>
+    <img src="https://ibb.co/CKxcsd0w" alt="IAN Tech Logo" width="24" align="absmiddle" />
+    &nbsp;IAN Tech
+  </h3>
   <p>
     Developed by <a href="https://github.com/y4nnluweh-prog"><strong>@y4nnluweh-prog</strong></a><br />
     GitHub Repository: <a href="https://github.com/y4nnluweh-prog/IAN-Finance-apk">https://github.com/y4nnluweh-prog/IAN-Finance-apk</a>
