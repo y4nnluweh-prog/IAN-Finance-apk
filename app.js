@@ -59,11 +59,13 @@
     const path = window.location.pathname || '';
     const params = new URLSearchParams(search);
 
-    // Mendukung kedua penanda: URL lama index.html?demo=1 dan file fullscreen-demo.html.
+    // Deteksi tiga penanda secara eksplisit: file fullscreen-demo.html,
+    // parameter demo=1 / mode=demo, dan flag yang dapat dipasang oleh HTML.
     return (
+      window.IS_FULLSCREEN_DEMO === true ||
       /(?:^|\/)fullscreen-demo\.html$/i.test(path) ||
       params.get('demo') === '1' ||
-      /mode=demo/i.test(search)
+      params.get('mode') === 'demo'
     );
   }
 
@@ -105,12 +107,13 @@
   }
 
   function openFullscreenDemoOutsideApp() {
-    // Android PWA/standalone sering membuka URL satu-origin kembali di jendela aplikasi.
-    // Gunakan Android VIEW intent agar permintaan diarahkan ke browser eksternal.
-    // File fullscreen-demo.html sengaja dipakai, bukan index.html?demo=1, agar halaman demo
-    // memiliki entry HTML sendiri. Parameter demo=1 mengaktifkan data demo read-only.
+    // Buka halaman demo sebagai URL mandiri. Pada Android, arahkan VIEW intent
+    // ke browser Chrome agar URL satu-origin tidak ditangkap kembali oleh jendela PWA.
+    // Di browser biasa, gunakan tab baru; jika popup diblokir, navigasikan tab browser
+    // yang sedang aktif ke halaman fullscreen (bukan ke index.html).
     const targetUrl = FULLSCREEN_DEMO_URL;
     const isAndroid = /Android/i.test(navigator.userAgent || '');
+    const isStandalone = isRunningInsideApkOrStandalone();
 
     if (isAndroid) {
       try {
@@ -118,28 +121,41 @@
         const intentUrl =
           `intent://${parsed.host}${parsed.pathname}${parsed.search}` +
           '#Intent;scheme=https;action=android.intent.action.VIEW;' +
-          'category=android.intent.category.BROWSABLE;end';
+          'category=android.intent.category.BROWSABLE;' +
+          'package=com.android.chrome;end';
+
+        // Memicu intent secara langsung dalam gestur klik pengguna.
         const intentLink = document.createElement('a');
         intentLink.href = intentUrl;
         intentLink.target = '_blank';
-        intentLink.rel = 'noopener noreferrer external';
-        intentLink.style.display = 'none';
+        intentLink.rel = 'external noopener noreferrer';
+        intentLink.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;';
         document.body.appendChild(intentLink);
         intentLink.click();
         intentLink.remove();
         return true;
-      } catch (_) {}
+      } catch (_) {
+        // Lanjut ke fallback browser di bawah.
+      }
     }
 
-    // Browser desktop/iOS: minta tab baru. Jangan fallback ke location.assign karena
-    // itu justru mengganti layar aplikasi dan dapat menampilkan halaman PIN lagi.
     try {
-      const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      const opened = window.open(targetUrl, '_blank');
       if (opened) {
         try { opened.opener = null; } catch (_) {}
         return true;
       }
     } catch (_) {}
+
+    // Di tab browser normal, navigasi langsung tetap membuka URL fullscreen-demo.html.
+    // Jangan fazer fallback ini em standalone/PWA, karena URL satu-origin bisa
+    // ditangkap kembali oleh aplikasi terpasang dan menampilkan PIN.
+    if (!isStandalone) {
+      try {
+        window.location.assign(targetUrl);
+        return true;
+      } catch (_) {}
+    }
 
     return false;
   }
@@ -159,7 +175,7 @@
       const isFullscreenLink =
         /buka\s*fullscreen\s*demo/i.test(text) ||
         /fullscreen.*demo/i.test(text) ||
-        /fullscreen-demo\.html|index\.html\?demo=1|demo=1|mode=demo/i.test(href) ||
+        /fullscreen-demo\.html/i.test(href) ||
         target.hasAttribute?.('data-demo-only');
 
       if (!isFullscreenLink) return;
@@ -204,8 +220,13 @@
     }
   });
 
-  // Mode demo aktif di halaman demo.html maupun di halaman fullscreen demo (?demo=1)
-  const IS_DEMO_MODE = Boolean(SEC?.isDemoMode) || isDemoLocation();
+  // Flag global juga dapat ditetapkan lebih awal oleh fullscreen-demo.html.
+  // Di halaman fullscreen demo, aktifkan mode demo sebelum inisialisasi PIN/DB/SW.
+  window.IS_FULLSCREEN_DEMO = isFullscreenDemoLocation();
+
+  // Mode demo aktif di demo.html maupun fullscreen-demo.html / ?demo=1.
+  // Aplikasi utama (index.html tanpa flag demo) tetap menggunakan PIN normal.
+  const IS_DEMO_MODE = Boolean(SEC?.isDemoMode) || window.IS_FULLSCREEN_DEMO === true || isLiveDemoPage() || /demo/i.test(window.location.hash || '');
 
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
@@ -729,7 +750,9 @@
     if (!IS_DEMO_MODE) {
       await DB.openDB();
       await DB.seedDefaultsIfNeeded();
-      if ('serviceWorker' in navigator) {
+      // Jangan registrasikan Service Worker dalaman halaman fullscreen demo.
+      // Halaman utama tetap mendaftarkan SW seperti biasa.
+      if (!window.IS_FULLSCREEN_DEMO && 'serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     } else {
