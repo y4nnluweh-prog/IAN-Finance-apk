@@ -530,7 +530,7 @@
       }
     }
 
-    /* Layar HP: jarak header lega & seimbang, pas 1 layar penuh tanpa ruang kosong */
+    /* Layar HP: jarak header lega & seimbang seperti gambar 1, pas 1 layar penuh tanpa ruang kosong */
     @media (max-width: 720px) {
       :root {
         --frame-w: 224px;
@@ -968,7 +968,8 @@
       }
     }
 
-    // 4. KUNCI DEMO MODE / READ-ONLY + AUTO-ADJUST ANTI-TERPOTONG SAAT REFRESH + TOMBOL KEMBALI
+    // 4. KUNCI DEMO MODE / READ-ONLY UNTUK PROFIL, FOTO PROFIL, INPUT KETIK, & 4 MENU KEAMANAN
+    // Tampilan kartu tetap normal & aktif (tanpa kotak kuning / pudar), tidak bisa diketik, & muncul toast putih pojok kanan bawah
     function initDemoReadOnlyGuard() {
       const frame = document.getElementById("demo-app-frame");
       if (!frame) return;
@@ -1013,90 +1014,8 @@
             opacity: 1;
             transform: translateY(0);
           }
-          #ian-demo-back-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            padding: 3px 9px;
-            border-radius: 999px;
-            background: #fffdf7;
-            color: #1e1b2e;
-            border: 2px solid #1e1b2e;
-            font-size: 11px;
-            font-weight: 800;
-            line-height: 1.1;
-            text-decoration: none;
-            cursor: pointer;
-            margin-right: 6px;
-            white-space: nowrap;
-            box-shadow: 1.5px 1.5px 0 #1e1b2e;
-          }
-          #ian-demo-back-btn:active {
-            transform: translate(1px, 1px);
-            box-shadow: 0.5px 0.5px 0 #1e1b2e;
-          }
         `;
         doc.head.appendChild(style);
-      }
-
-      // Cari elemen banner "DEMO MODE / Read-Only"
-      function findDemoBanner(doc) {
-        const candidates = doc.querySelectorAll(
-          ".demo-banner, .demo-mode-banner, #demo-banner, [data-demo-banner], body > div, body > header"
-        );
-        for (const el of candidates) {
-          const text = (el.textContent || "").trim();
-          if (/demo\s*mode/i.test(text) && /read[\s-]*only/i.test(text)) {
-            const rect = el.getBoundingClientRect();
-            if (rect.height > 0 && rect.height < 140) return el;
-          }
-        }
-        return null;
-      }
-
-      // Tambahkan tombol kembali ke halaman utama Live Demo pada bar DEMO MODE (jika belum ada)
-      function ensureFullscreenBackButton(doc, banner) {
-        if (!banner || doc.getElementById("ian-demo-back-btn")) return;
-        const backBtn = doc.createElement("a");
-        backBtn.id = "ian-demo-back-btn";
-        backBtn.href = "https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html";
-        backBtn.target = "_top";
-        backBtn.textContent = "← Live Demo";
-        const badge = banner.querySelector("span, button, div");
-        if (badge && /read[\s-]*only/i.test(badge.textContent || "") && badge.parentElement) {
-          badge.parentElement.insertBefore(backBtn, badge);
-        } else {
-          banner.appendChild(backBtn);
-        }
-      }
-
-      // Anti-terpotong: ukur tinggi banner "DEMO MODE / Read-Only" lalu dorong body & header ke bawah
-      function syncDemoBannerOffset(doc) {
-        if (!doc || !doc.body) return;
-        const banner = findDemoBanner(doc);
-        if (!banner) return;
-
-        ensureFullscreenBackButton(doc, banner);
-
-        const rect = banner.getBoundingClientRect();
-        const cs = doc.defaultView ? doc.defaultView.getComputedStyle(banner) : null;
-        if (!cs) return;
-
-        const isPinnedTop = (cs.position === "fixed" || cs.position === "sticky") && rect.top <= 6;
-        const bannerH = isPinnedTop ? Math.ceil(rect.height) : 0;
-
-        doc.documentElement.style.setProperty("--ian-demo-banner-h", `${bannerH}px`);
-
-        if (bannerH > 0) {
-          doc.body.style.paddingTop = `${bannerH}px`;
-          const appHeader = doc.querySelector("header, .app-header, .topbar, .top-bar, #app-header");
-          if (appHeader && appHeader !== banner && !/demo\s*mode/i.test(appHeader.textContent || "")) {
-            const hcs = doc.defaultView ? doc.defaultView.getComputedStyle(appHeader) : null;
-            if (hcs && (hcs.position === "fixed" || hcs.position === "sticky")) {
-              appHeader.style.top = `${bannerH}px`;
-            }
-          }
-        }
       }
 
       let toastTimer = null;
@@ -1146,14 +1065,12 @@
       function applyReadOnlyToDemo(doc) {
         if (!doc || !doc.body) return;
         injectGuardStyles(doc);
-        syncDemoBannerOffset(doc);
 
         // Bersihkan sisa kotak kuning lama jika ada
         doc.querySelectorAll(".ian-demo-ro-note").forEach((el) => el.remove());
 
         // 1. Kunci tombol Unggah Foto Profil & input file foto profil
         doc.querySelectorAll("button, label, a, input[type='file']").forEach((el) => {
-          if (el.id === "ian-demo-back-btn") return;
           if (el.dataset.ianDemoPhotoLocked === "1") return;
           const text = (el.textContent || "").trim();
           const isPhotoBtn = /unggah foto profil|ganti foto profil|ubah foto profil/i.test(text);
@@ -1183,6 +1100,7 @@
           const matchedRule = CARD_LOCK_RULES.find((r) => r.rx.test(headingText));
           if (!matchedRule) return;
 
+          // Kunci semua input teks di dalam kartu dengan pesan sesuai fiturnya
           card.querySelectorAll("input:not([type='file']):not([type='checkbox']):not([type='radio']), textarea").forEach((inp) => {
             lockTextInput(doc, inp, matchedRule.msg);
           });
@@ -1227,16 +1145,11 @@
             doc.body.dataset.ianDemoObs = "1";
             const obs = new MutationObserver(() => applyReadOnlyToDemo(doc));
             obs.observe(doc.body, { childList: true, subtree: true });
-            if (typeof ResizeObserver === "function") {
-              const ro = new ResizeObserver(() => syncDemoBannerOffset(doc));
-              ro.observe(doc.body);
-            }
           }
         } catch (_) {}
       }
 
       frame.addEventListener("load", attachObserver);
-      window.addEventListener("resize", attachObserver);
       attachObserver();
       setInterval(attachObserver, 800);
     }
