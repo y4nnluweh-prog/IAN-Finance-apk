@@ -104,9 +104,49 @@
     });
   }
 
+  function openFullscreenDemoOutsideApp() {
+    // Android PWA/standalone sering membuka URL satu-origin kembali di jendela aplikasi.
+    // Gunakan Android VIEW intent agar permintaan diarahkan ke browser eksternal.
+    // File fullscreen-demo.html sengaja dipakai, bukan index.html?demo=1, agar halaman demo
+    // memiliki entry HTML sendiri. Parameter demo=1 mengaktifkan data demo read-only.
+    const targetUrl = FULLSCREEN_DEMO_URL;
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
+
+    if (isAndroid) {
+      try {
+        const parsed = new URL(targetUrl);
+        const intentUrl =
+          `intent://${parsed.host}${parsed.pathname}${parsed.search}` +
+          '#Intent;scheme=https;action=android.intent.action.VIEW;' +
+          'category=android.intent.category.BROWSABLE;end';
+        const intentLink = document.createElement('a');
+        intentLink.href = intentUrl;
+        intentLink.target = '_blank';
+        intentLink.rel = 'noopener noreferrer external';
+        intentLink.style.display = 'none';
+        document.body.appendChild(intentLink);
+        intentLink.click();
+        intentLink.remove();
+        return true;
+      } catch (_) {}
+    }
+
+    // Browser desktop/iOS: minta tab baru. Jangan fallback ke location.assign karena
+    // itu justru mengganti layar aplikasi dan dapat menampilkan halaman PIN lagi.
+    try {
+      const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (opened) {
+        try { opened.opener = null; } catch (_) {}
+        return true;
+      }
+    } catch (_) {}
+
+    return false;
+  }
+
   function enforceNoLiveDemoInApp() {
-    // Buka fullscreen-demo.html sebagai halaman browser terpisah, bukan mengganti konten
-    // di dalam konteks aplikasi standalone/WebView yang sedang menampilkan layar PIN.
+    // Klik fullscreen demo harus membuka konteks browser eksternal/tab baru.
+    // Tidak pernah mengalihkan halaman aplikasi saat popup/intent gagal.
     document.addEventListener('click', (e) => {
       const rawTarget = e.target;
       const target = rawTarget && typeof rawTarget.closest === 'function'
@@ -119,7 +159,7 @@
       const isFullscreenLink =
         /buka\s*fullscreen\s*demo/i.test(text) ||
         /fullscreen.*demo/i.test(text) ||
-        /fullscreen-demo\.html|demo=1|mode=demo/i.test(href) ||
+        /fullscreen-demo\.html|index\.html\?demo=1|demo=1|mode=demo/i.test(href) ||
         target.hasAttribute?.('data-demo-only');
 
       if (!isFullscreenLink) return;
@@ -128,16 +168,12 @@
       e.stopPropagation();
       if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
 
-      // target=_blank meminta browser membuka tab/konteks browser baru.
-      // Fallback navigasi dipakai bila popup diblokir atau window.open tidak tersedia.
-      let opened = null;
-      try {
-        opened = window.open(FULLSCREEN_DEMO_URL, '_blank');
-        if (opened) opened.opener = null;
-      } catch (_) {}
-
+      const opened = openFullscreenDemoOutsideApp();
       if (!opened) {
-        window.location.assign(FULLSCREEN_DEMO_URL);
+        showToast(
+          'Browser tidak mengizinkan pembukaan halaman baru. Buka tautan fullscreen demo melalui Chrome/browser, bukan dari aplikasi standalone.',
+          'warning'
+        );
       }
     }, true);
 
