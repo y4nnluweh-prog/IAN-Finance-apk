@@ -5,36 +5,12 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
-  /* ==================== KONFIGURASI INSTALL STANDALONE (PWA / APK) & PEMISAHAN HALAMAN DEMO ==================== */
+  /* ==================== KONFIGURASI INSTALL STANDALONE (PWA / APK) & BLOKIR LIVE DEMO ==================== */
+  // Opsional: jika suatu saat Anda meng-upload file .apk asli ke GitHub Releases / hosting, isi URL-nya di sini
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
 
-  // Satu sumber kebenaran URL Fullscreen Demo (folder fullscreen-demo terpisah dari root index.html)
-  const FULLSCREEN_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/fullscreen-demo/index.html?demo=1';
-  const LIVE_DEMO_URL = 'https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html';
-
-  // Session unlock key: bertahan saat halaman di-refresh, otomatis hilang saat aplikasi ditutup/dihapus dari recent apps
-  const PIN_SESSION_KEY = 'ian_finance_pin_unlocked_v1';
-
   let deferredInstallPrompt = null;
-
-  function isPinSessionUnlocked() {
-    try {
-      return sessionStorage.getItem(PIN_SESSION_KEY) === '1';
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function setPinSessionUnlocked(unlocked) {
-    try {
-      if (unlocked) {
-        sessionStorage.setItem(PIN_SESSION_KEY, '1');
-      } else {
-        sessionStorage.removeItem(PIN_SESSION_KEY);
-      }
-    } catch (_) {}
-  }
 
   function isRunningInsideApkOrStandalone() {
     const ua = navigator.userAgent || '';
@@ -53,154 +29,63 @@
     return isAndroidWebView || hasNativeBridge || isStandaloneDisplay;
   }
 
-  function isFullscreenDemoLocation() {
-    const rawPath = String(window.location.pathname || '').toLowerCase();
-    const cleanPath = rawPath.replace(/\/$/, '');
-    const fileName = cleanPath.split('/').pop() || '';
-    const params = new URLSearchParams(window.location.search || '');
-    return (
-      Boolean(window.IS_FULLSCREEN_DEMO) ||
-      /\/fullscreen-demo(\/index\.html)?$/i.test(cleanPath) ||
-      fileName === 'fullscreen-demo.html' ||
-      params.get('demo') === '1' ||
-      params.get('mode')?.toLowerCase() === 'demo'
-    );
-  }
-
-  function isLiveDemoPage() {
-    const path = String(window.location.pathname || '').toLowerCase().replace(/\/$/, '');
-    return (path.split('/').pop() || '') === 'demo.html';
-  }
-
   function isDemoLocation() {
+    const path = window.location.pathname || '';
+    const search = window.location.search || '';
     const hash = window.location.hash || '';
-    return isLiveDemoPage() || isFullscreenDemoLocation() || /demo/i.test(hash);
-  }
-
-  function isFullscreenDemoPageAllowed() {
-    // Fullscreen Demo boleh dibuka dari halaman demo.html maupun di halaman fullscreen demo itu sendiri
-    return isLiveDemoPage() || isFullscreenDemoLocation();
-  }
-
-  function isFullscreenDemoElement(el) {
-    if (!el) return false;
-    const text = String(el.textContent || '').trim();
-    const href = String(el.getAttribute?.('href') || el.dataset?.href || '');
     return (
-      /buka\s*fullscreen\s*demo/i.test(text) ||
-      /fullscreen.*demo/i.test(text) ||
-      el.hasAttribute?.('data-demo-only') ||
-      el.hasAttribute?.('data-fullscreen-demo') ||
-      /demo=1|mode=demo|fullscreen-demo/i.test(href)
+      /demo\.html/i.test(path) ||
+      new URLSearchParams(search).get('demo') === '1' ||
+      /mode=demo/i.test(search) ||
+      /demo/i.test(hash)
     );
-  }
-
-  function hideFullscreenDemoElements() {
-    // Di dalam aplikasi utama (bukan demo.html dan bukan fullscreen-demo/index.html?demo=1), sembunyikan tombol fullscreen demo
-    if (isFullscreenDemoPageAllowed()) return;
-    document.querySelectorAll('a, button, [data-demo-only], [data-fullscreen-demo], [data-href*="demo"]').forEach((el) => {
-      if (isFullscreenDemoElement(el)) {
-        el.remove();
-      }
-    });
   }
 
   function enforceNoLiveDemoInApp() {
-    // Satu sumber URL untuk seluruh pemicu Fullscreen Demo.
-    // Mencakup anchor, button, elemen dengan role=button, data-href, onclick, dan tombol dinamis.
-    const isFullscreenDemoTrigger = (el) => {
-      if (!el || el.nodeType !== 1) return false;
-      const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
-      const href = String(
-        el.getAttribute?.('href') ||
-        el.getAttribute?.('data-href') ||
-        el.getAttribute?.('formaction') ||
-        el.dataset?.href || ''
-      );
-      const action = String(el.getAttribute?.('onclick') || '');
-      const isBackAction = /kembali|back/i.test(text);
-      if (isBackAction) return false;
-      return (
-        /buka\s*fullscreen(?:\s*demo)?/i.test(text) ||
-        /fullscreen\s*demo/i.test(text) ||
-        /fullscreen[-_/]?demo/i.test(href) ||
-        (/index\.html\?demo=1|demo=1|mode=demo/i.test(href) && /fullscreen/i.test(text + ' ' + href)) ||
-        /fullscreen[-_/]?demo|index\.html\?demo=1/i.test(action) ||
-        el.hasAttribute?.('data-fullscreen-demo')
-      );
-    };
+    const isApk = isRunningInsideApkOrStandalone();
+    if (!isApk) return false;
 
-    const findFullscreenDemoTrigger = (node) => {
-      const origin = node?.nodeType === 1 ? node : node?.parentElement;
-      if (!origin) return null;
-      const clickable = origin.closest(
-        'a, button, [role="button"], [data-demo-only], [data-fullscreen-demo], [data-href], [onclick]'
-      );
-      if (clickable && isFullscreenDemoTrigger(clickable)) return clickable;
-
-      // Fallback untuk tombol custom yang teksnya berada di elemen pembungkus.
-      let current = origin;
-      for (let depth = 0; current && depth < 4; depth += 1, current = current.parentElement) {
-        if (isFullscreenDemoTrigger(current)) return current;
-      }
-      return null;
-    };
-
-    const synchronizeFullscreenDemoLinks = (root = document) => {
-      const candidates = [];
-      if (root?.nodeType === 1 && isFullscreenDemoTrigger(root)) candidates.push(root);
-      root.querySelectorAll?.('a, button, [role="button"], [data-demo-only], [data-fullscreen-demo], [data-href], [onclick]')
-        .forEach((el) => {
-          if (isFullscreenDemoTrigger(el)) candidates.push(el);
-        });
-
-      candidates.forEach((el) => {
-        if (el.tagName === 'A') {
-          el.setAttribute('href', FULLSCREEN_DEMO_URL);
-          el.setAttribute('target', '_self');
-        }
-        if (el.hasAttribute?.('data-href')) el.setAttribute('data-href', FULLSCREEN_DEMO_URL);
-        if (el.hasAttribute?.('formaction')) el.setAttribute('formaction', FULLSCREEN_DEMO_URL);
-        if (el.hasAttribute?.('onclick')) {
-          el.setAttribute('onclick', `window.location.assign('${FULLSCREEN_DEMO_URL}'); return false;`);
-        }
-        if (el.dataset) el.dataset.fullscreenDemoUrl = FULLSCREEN_DEMO_URL;
-      });
-    };
-
-    // Listener capture dijalankan sebelum handler klik lain, termasuk inline onclick lama.
-    document.addEventListener('click', (e) => {
-      const target = findFullscreenDemoTrigger(e.target);
-      if (!target) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-      window.location.assign(FULLSCREEN_DEMO_URL);
-    }, true);
-
-    // Perbaiki href yang sudah ada dan tautan yang ditambahkan belakangan oleh render aplikasi.
-    synchronizeFullscreenDemoLinks(document);
-    if (typeof MutationObserver !== 'undefined' && document.documentElement) {
-      const observer = new MutationObserver((records) => {
-        records.forEach((record) => {
-          record.addedNodes?.forEach((node) => {
-            if (node.nodeType === 1) synchronizeFullscreenDemoLinks(node);
-          });
-          if (record.type === 'attributes' && record.target?.nodeType === 1) {
-            synchronizeFullscreenDemoLinks(record.target);
-          }
-        });
-      });
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['href', 'data-href', 'onclick', 'formaction']
-      });
+    // Bersihkan/blokir akses URL demo langsung saat berada di dalam aplikasi standalone/APK
+    if (isDemoLocation()) {
+      window.location.replace('./index.html');
+      return true;
     }
 
-    hideFullscreenDemoElements();
+    // Cegah perubahan hash/navigation ke mode demo
+    window.addEventListener('hashchange', () => {
+      if (isDemoLocation()) {
+        window.location.replace('./index.html');
+      }
+    });
+
+    // Blokir klik tautan apa pun yang mengarah ke demo live
+    document.addEventListener('click', (e) => {
+      const link = e.target.closest('a[href*="demo.html"], a[href*="demo=1"], a[href*="mode=demo"], [data-href*="demo.html"], [data-href*="demo=1"]');
+      if (link) {
+        e.preventDefault();
+        e.stopPropagation();
+        showToast('Mode Live Demo dinonaktifkan di dalam aplikasi.', 'warn');
+      }
+    }, true);
+
+    // Pastikan tombol/buka tab baru (window.open) tidak bisa membuka demo live dari dalam app
+    const origOpen = window.open;
+    if (typeof origOpen === 'function') {
+      window.open = function (url, ...args) {
+        const s = String(url || '');
+        if (/demo\.html|demo=1|mode=demo/i.test(s)) {
+          showToast('Mode Live Demo diblokir di dalam aplikasi.', 'warn');
+          return null;
+        }
+        return origOpen.call(this, url, ...args);
+      };
+    }
+
+    // Hapus elemen/link demo jika ada di DOM
+    document.querySelectorAll('a[href*="demo.html"], a[href*="demo=1"], [data-demo-only]').forEach((el) => {
+      el.remove();
+    });
+
     return false;
   }
 
@@ -227,8 +112,10 @@
     }
   });
 
-  // Mode demo aktif di halaman demo.html maupun di halaman fullscreen-demo/index.html?demo=1
-  const IS_DEMO_MODE = Boolean(SEC?.isDemoMode) || isDemoLocation();
+  // Jika sedang berjalan di dalam APK/Standalone, IS_DEMO_MODE dipaksa FALSE secara mutlak
+  const IS_DEMO_MODE =
+    !isRunningInsideApkOrStandalone() &&
+    (Boolean(SEC?.isDemoMode) || isDemoLocation());
 
   let currentPage = 'dashboard';
   let activeNotificationDetail = null;
@@ -400,12 +287,7 @@
       'justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800;';
     bar.innerHTML =
       '<span>DEMO MODE</span>' +
-      '<div style="display:flex;align-items:center;gap:6px;">' +
-      (!isFullscreenDemoLocation()
-        ? `<a href="${FULLSCREEN_DEMO_URL}" data-fullscreen-demo="1" style="background:#c8e6c9;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;text-decoration:none;white-space:nowrap;">Buka Fullscreen Demo</a>`
-        : '') +
-      '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>' +
-      '</div>';
+      '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
     document.body.prepend(bar);
     document.body.style.paddingTop = '36px';
   }
@@ -770,19 +652,12 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
-    hideFullscreenDemoElements();
     bindGlobalEvents();
 
     if (IS_DEMO_MODE) {
       await unlockApp();
     } else {
-      // Jika user hanya me-refresh halaman (sesi masih aktif), jangan minta PIN ulang
-      const pinInitialized = await SEC.isPinInitialized();
-      if (pinInitialized && isPinSessionUnlocked()) {
-        await unlockApp();
-      } else {
-        await initPinScreen();
-      }
+      await initPinScreen();
       await refreshNotifications(false);
       startNotificationScheduler();
     }
@@ -1344,10 +1219,8 @@
     if (!base64) return null;
 
     const prompt =
-      'Baca struk belanja ini secara faktual. ' +
-      'Aturan anti-slop ketat: jangan mengarang nominal, tanggal, atau nama toko yang tidak tertulis jelas. Jika total tidak terbaca, isi 0. ' +
-      'Balas HANYA JSON valid tanpa teks pengantar/penutup/markdown: ' +
-      '{"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Struk Belanja | Struk Pulsa / Kuota / Wifi | Struk Jajan (MOMOYO) | Struk Jajan (GACOAN) | Struk Jajan (SOUR SALLY) | Struk Jajan (J.CO) | Struk Transportasi | Struk Tagihan"}';
+      'Baca struk belanja ini dengan akurat (anti-slop: jangan mengarang nominal atau kategori). ' +
+      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Struk Belanja | Struk Pulsa / Kuota / Wifi | Struk Jajan (MOMOYO) | Struk Jajan (GACOAN) | Struk Jajan (SOUR SALLY) | Struk Jajan (J.CO) | Struk Transportasi | Struk Tagihan"}';
 
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const killer = setTimeout(() => ctrl?.abort(), 3800);
@@ -2103,7 +1976,6 @@
       blockDemoWrite('Mode Demo aktif (Read-Only).');
       return;
     }
-    setPinSessionUnlocked(false);
     stopCameraStream();
     stopDashboardClock();
     initPinScreen();
@@ -2145,7 +2017,6 @@
           return;
         }
         await SEC.setPin(pinBuffer);
-        setPinSessionUnlocked(true);
         showToast('PIN berhasil dibuat & diamankan!', 'success');
         unlockApp();
       } else {
@@ -2153,7 +2024,6 @@
         pinBuffer = '';
         updatePinDots();
         if (res.ok) {
-          setPinSessionUnlocked(true);
           errEl.textContent = '';
           unlockApp();
         } else {
@@ -2164,16 +2034,12 @@
   }
 
   async function unlockApp() {
-    if (!IS_DEMO_MODE) {
-      setPinSessionUnlocked(true);
-    }
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
-    hideFullscreenDemoElements();
     syncScanDockVisibility();
     resetIdleTimer();
     await navigate(currentPage);
@@ -2232,7 +2098,6 @@
       drawerBackdrop?.classList.remove('hidden');
       syncSidebarProfileDock();
       ensureBottomCenterScanButton().catch(() => {});
-      hideFullscreenDemoElements();
       syncScanDockVisibility();
     };
     const closeDrawer = () => {
@@ -2257,7 +2122,6 @@
   function openModal(html) {
     document.getElementById('modal-body').innerHTML = html;
     document.getElementById('modal-backdrop').classList.remove('hidden');
-    hideFullscreenDemoElements();
     syncScanDockVisibility();
   }
   function closeModal() {
@@ -2275,20 +2139,21 @@
       .replace(/^\s*\*\s+/gm, '• ')
       .replace(/\*/g, '')
       .replace(/#{1,6}\s*/g, '')
-      .replace(/^>\s*/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
+    // Hapus basa-basi pembuka (slop) yang sering muncul dari LLM
     const slopOpeners = [
       /^(tentu saja|tentu|baiklah|baik|halo|hai|dengan senang hati|sebagai asisten ai|sebagai model bahasa|berdasarkan pertanyaan anda|pertanyaan yang bagus)[,!:.!\s-]*/i,
-      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah|oh, tentu)[:\s-]*/i
+      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah)[:\s-]*/i
     ];
     for (const rx of slopOpeners) {
       cleaned = cleaned.replace(rx, '').trim();
     }
 
+    // Hapus penutup klise yang tidak menambah informasi
     const slopClosers = [
-      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan|silakan tanyakan jika perlu)[\s\S]*$/i
+      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan)[\s\S]*$/i
     ];
     for (const rx of slopClosers) {
       cleaned = cleaned.replace(rx, '').trim();
@@ -2298,6 +2163,7 @@
       return 'Data belum cukup untuk dijawab. Coba ajukan pertanyaan yang lebih spesifik.';
     }
 
+    // Hapus baris duplikat (anti-loop / anti-halusinasi berulang)
     const lines = cleaned.split('\n');
     const seen = new Set();
     const deduped = [];
@@ -2403,7 +2269,6 @@
     renameSettingsNavToProfile();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
-    hideFullscreenDemoElements();
     syncScanDockVisibility();
 
     switch (page) {
@@ -2421,7 +2286,6 @@
       case 'notification_detail': await renderNotificationDetailPage(); break;
       case 'settings': await renderSettings(); break;
     }
-    hideFullscreenDemoElements();
     replayPageMotion();
   }
 
@@ -3857,6 +3721,7 @@
       if (btn) btn.disabled = true;
 
       try {
+        // 1) Prioritas utama: Install otomatis sebagai aplikasi standalone (PWA / WebAPK)
         if (deferredInstallPrompt) {
           deferredInstallPrompt.prompt();
           const { outcome } = await deferredInstallPrompt.userChoice;
@@ -3876,6 +3741,7 @@
           return;
         }
 
+        // 2) Fallback: Jika file .apk asli tersedia di server, langsung unduh
         try {
           const res = await fetch(APK_DOWNLOAD_URL, {
             method: 'GET',
@@ -3900,6 +3766,7 @@
           }
         } catch (_) {}
 
+        // 3) Fallback panduan manual 1 langkah (untuk Safari iOS / Firefox / browser yang tidak memicu beforeinstallprompt)
         const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
         if (statusEl) {
           statusEl.style.color = 'var(--pastel-ink)';
