@@ -208,7 +208,7 @@ Klik tombol di bawah untuk membuka halaman pemasangan otomatis **IAN Finance** d
 
 <div align="center">
   <h3>
-    <img src="https://imagetourl.cloud/e1j7pz7cmd5y.png" alt="IAN Tech Logo" width="24" align="absmiddle" />
+    <img src="https://imagetourl.cloud/e1j7pz7cmd5y.png" alt="IAN Tech Logo" width="56" align="absmiddle" />
     &nbsp;IAN Tech
   </h3>
   <p>
