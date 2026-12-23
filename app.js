@@ -64,6 +64,8 @@
   </svg>`;
 
   const TG_CATEGORIES = [
+    'Struk Pulsa / Kuota / Wifi',
+    'Struk Belanja',
     'Belanja Harian',
     'Cicilan / Utang',
     'Sekolah / Pendidikan',
@@ -78,34 +80,65 @@
     'Transportasi / Bensin'
   ];
 
-  function convertDDMMYYYYToISO(ddmmyyyy) {
-    if (!ddmmyyyy || typeof ddmmyyyy !== 'string') return getTodayISO();
-    const s = ddmmyyyy.trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    const parts = s.split('/');
-    if (parts.length === 3) {
-      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-    }
-    return getTodayISO();
+  const SLOP_PHRASE_RX = /data\s+belum\s+cukup\s+untuk\s+dijawab[^\n.]*[.!]?/gi;
+
+  function stripSlopStrings(text) {
+    return String(text || '')
+      .replace(SLOP_PHRASE_RX, '')
+      .replace(/\bcoba\s+aju\b/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
   }
 
-  function resolveTelegramCategory(rawCat) {
-    const clean = sanitizeAIText(rawCat || '').trim();
-    if (!clean) return 'Lainnya';
-    const exact = TG_CATEGORIES.find((c) => c.toLowerCase() === clean.toLowerCase());
-    if (exact) return exact;
-    const lower = clean.toLowerCase();
-    if (/momoyo|gacoan|sour\s*sally|es krim|boba|mixue|jajan|ngemil|snack|seblak|cilok|gorengan|cireng/.test(lower)) return 'Jajan / Ngemil';
-    if (/kuota|pulsa|wifi|indihome|paket data|telkomsel|axis|xl|tri|im3/.test(lower)) return 'Pulsa / Kuota / Wifi';
-    if (/makan|minum|nasi|warung|ayam|kopi|teh|soto|bakso|mie|warteg|geprek/.test(lower)) return 'Makan & Minum';
-    if (/bensin|pertalite|pertamax|solar|ojek|gojek|grab|maxim|parkir|angkot|tol/.test(lower)) return 'Transportasi / Bensin';
-    if (/servis|oli|ban|tambal|bengkel|motor/.test(lower)) return 'Servis Kendaraan';
-    if (/listrik|pln|token|air|pdam|tagihan|iuran|kos/.test(lower)) return 'Tagihan / Listrik';
-    if (/obat|apotek|dokter|klinik|vitamin|sakit|rs/.test(lower)) return 'Kesehatan / Obat';
-    if (/sekolah|buku|spp|print|fotokopi|alat tulis|pulpen|kuliah/.test(lower)) return 'Sekolah / Pendidikan';
-    if (/cicilan|utang|bayar utang|paylater|kredit|pinjam/.test(lower)) return 'Cicilan / Utang';
-    if (/nonton|bioskop|game|top up|nongkrong|cafe|hiburan|netflix|spotify/.test(lower)) return 'Hiburan / Nongkrong';
-    if (/belanja|sabun|shampoo|beras|minyak|indomaret|alfamart|pasar|skincare/.test(lower)) return 'Belanja Harian';
+  function resolveTelegramCategory(rawCat, contextText = '') {
+    const clean = stripSlopStrings(sanitizeAIText(rawCat || '')).trim();
+    const ctx = stripSlopStrings(String(contextText || '')).toLowerCase();
+    const hay = `${clean} ${ctx}`.toLowerCase();
+
+    if (clean && !/data belum cukup|coba aju|undefined|null|^~+$|^,+$/i.test(clean)) {
+      const exact = TG_CATEGORIES.find((c) => c.toLowerCase() === clean.toLowerCase());
+      if (exact) return exact;
+    }
+
+    if (/(kuota|pulsa|wifi|indihome|biznet|paket\s*data|voucher\s*data|telkomsel|axis|xl|tri|im3|smartfren)/i.test(hay)) {
+      return /struk/i.test(hay) ? 'Struk Pulsa / Kuota / Wifi' : 'Pulsa / Kuota / Wifi';
+    }
+    if (/(check-bill|buffet|kimchi|momoyo|gacoan|mie\s*gacoan|sour\s*sally|j\.?\s*co|jco|mixue|es\s*krim|boba|jajan|ngemil|snack|seblak|cilok|gorengan|cireng)/i.test(hay)) {
+      if (/(momoyo|gacoan|sour\s*sally|es\s*krim|boba|mixue|jajan|ngemil|snack|seblak|cilok|gorengan|cireng)/i.test(hay)) {
+        return 'Jajan / Ngemil';
+      }
+      return 'Makan & Minum';
+    }
+    if (/(indomaret|alfamart|alfamidi|minimarket|supermarket|hypermart|yogya|toserba|struk\s*belanja|total\s*belanja)/i.test(hay)) {
+      return 'Struk Belanja';
+    }
+    if (/(belanja\s*harian|sabun|shampoo|beras|minyak|kelontong|skincare|pasar)/i.test(hay)) {
+      return 'Belanja Harian';
+    }
+    if (/(cicilan|utang|bayar\s*utang|paylater|kredit|pinjam)/i.test(hay)) {
+      return 'Cicilan / Utang';
+    }
+    if (/(sekolah|buku|spp|print|fotokopi|alat\s*tulis|pulpen|kuliah|pendidikan)/i.test(hay)) {
+      return 'Sekolah / Pendidikan';
+    }
+    if (/(nonton|bioskop|game|top\s*up|nongkrong|cafe|hiburan|netflix|spotify)/i.test(hay)) {
+      return 'Hiburan / Nongkrong';
+    }
+    if (/(servis|oli|ban|tambal|bengkel|motor|mobil)/i.test(hay)) {
+      return 'Servis Kendaraan';
+    }
+    if (/(obat|apotek|dokter|klinik|vitamin|sakit|rs|kesehatan)/i.test(hay)) {
+      return 'Kesehatan / Obat';
+    }
+    if (/(listrik|pln|token|pdam|air|tagihan|iuran|kos|bpjs)/i.test(hay)) {
+      return 'Tagihan / Listrik';
+    }
+    if (/(bensin|pertalite|pertamax|solar|spbu|pertamina|ojek|gojek|grab|maxim|parkir|angkot|tol|transportasi)/i.test(hay)) {
+      return 'Transportasi / Bensin';
+    }
+    if (/struk|bill|invoice|receipt/i.test(hay)) {
+      return 'Struk Belanja';
+    }
     return 'Lainnya';
   }
 
@@ -1441,66 +1474,39 @@
     }
   }
 
-  function classifyReceiptStructure(rawText, merchantHint = '', aiCategoryHint = '') {
+  function detectReceiptType(rawText, merchantHint = '', aiCategoryHint = '') {
     const hay = `${rawText || ''} ${merchantHint || ''} ${aiCategoryHint || ''}`.toLowerCase();
-
-    if (/(kuota|pulsa|axis|telkomsel|indosat|xl|smartfren|tri|3\b|wifi|indihome|biznet|paket\s*data|voucher\s*data|topup\s*pulsa)/i.test(hay)) {
-      return {
-        categoryName: 'Struk Pulsa / Kuota / Wifi',
-        note: 'Pembayaran Pulsa / Kuota / Wifi'
-      };
+    if (/(kuota|pulsa|wifi|indihome|biznet|paket\s*data|telkomsel|axis|xl|tri|im3)/i.test(hay)) {
+      return 'Struk Pulsa / Kuota / Wifi';
     }
-
-    if (/(momoyo|gacoan|mie\s*gacoan|sour\s*sally|j\.?\s*co|jco|mixue|kopi|cafe|resto|restoran|warung|bakso|ayam|burger|pizza|dessert|es\s*krim)/i.test(hay)) {
-      const brandMatch = hay.match(/(momoyo|mie\s*gacoan|gacoan|sour\s*sally|j\.?\s*co|jco|mixue)/i);
-      const brand = brandMatch ? brandMatch[1].replace(/\s+/g, ' ').toUpperCase() : 'Jajan';
-      return {
-        categoryName: `Struk Jajan (${brand})`,
-        note: `Jajan ${brand}`
-      };
+    if (/(indomaret|alfamart|alfamidi|minimarket|supermarket|hypermart|yogya|toserba|struk\s*belanja|total\s*belanja)/i.test(hay)) {
+      return 'Struk Belanja';
     }
-
-    if (/(indomaret|alfamart|alfamidi|kelontong|minimarket|supermarket|hypermart|yogya|toserba|struk\s*belanja|total\s*belanja)/i.test(hay)) {
-      const store = merchantHint && !/struk/i.test(merchantHint) ? merchantHint : 'Belanja';
-      return {
-        categoryName: 'Struk Belanja',
-        note: `Struk Belanja ${store}`
-      };
+    if (/(check-bill|bill|resto|restoran|cafe|warung|rumah\s*makan|buffet|struk)/i.test(hay)) {
+      return 'Struk Belanja';
     }
+    return 'Struk Belanja';
+  }
 
-    if (/(spbu|pertamina|bensin|pertalite|pertamax|solar|gojek|grab|ojek|tol|parkir|bengkel|servis)/i.test(hay)) {
-      return {
-        categoryName: 'Struk Transportasi',
-        note: merchantHint || 'Struk Transportasi'
-      };
-    }
-
-    if (/(pln|listrik|token|pdam|air|bpjs|tagihan)/i.test(hay)) {
-      return {
-        categoryName: 'Struk Tagihan',
-        note: merchantHint || 'Struk Tagihan'
-      };
-    }
-
-    const cleanHint = sanitizeAIText(aiCategoryHint || '');
-    if (cleanHint && !/pulsa|kuota|wifi/i.test(cleanHint)) {
-      return {
-        categoryName: cleanHint.slice(0, 40),
-        note: merchantHint || cleanHint
-      };
-    }
-
+  function classifyReceiptStructure(rawText, merchantHint = '', aiCategoryHint = '') {
+    const cleanMerchant = stripSlopStrings(sanitizeAIText(merchantHint || '')).replace(/^[~,\s.-]+|[~,\s.-]+$/g, '');
+    const receiptType = detectReceiptType(rawText, cleanMerchant, aiCategoryHint);
+    const categoryName = resolveTelegramCategory(aiCategoryHint || receiptType, `${rawText || ''} ${cleanMerchant}`);
+    const noteBase = cleanMerchant && !/^(struk|bill|receipt|undefined|null)$/i.test(cleanMerchant)
+      ? cleanMerchant
+      : categoryName;
     return {
-      categoryName: 'Struk Belanja',
-      note: merchantHint || 'Struk Belanja'
+      receiptType,
+      categoryName,
+      note: noteBase.slice(0, 56)
     };
   }
 
   function parseReceiptTextToTx(rawText) {
-    const text = String(rawText || '');
+    const text = stripSlopStrings(String(rawText || ''));
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
-    const priorityLines = lines.filter((l) => /(total|grand\s*total|harga|bayar|tagihan|subtotal|jumlah|tunai|kembalian)/i.test(l));
+    const priorityLines = lines.filter((l) => /(grand\s*total|total|harga|bayar|tagihan|subtotal|jumlah|tunai|kembalian)/i.test(l));
     const extractRupiahNums = (s) => {
       const matches = [...s.matchAll(/(?:rp\.?\s*)?(\d{1,3}(?:[.,\s]\d{3})+|\d{4,9})/gi)];
       return matches
@@ -1532,19 +1538,42 @@
     }
 
     const brandLine =
-      lines.find((l) => /(momoyo|mie\s*gacoan|gacoan|sour\s*sally|j\.?\s*co|jco|indomaret|alfamart|alfamidi|kuota|axis|telkomsel|mart|toko|store)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
-      lines.find((l) => !/^(y\/n|tanggal|id\s*transaksi|no\.\s*hp|\d{2}\/\d{2}\/\d{4})/i.test(l)) ||
+      lines.find((l) => /(momoyo|mie\s*gacoan|gacoan|sour\s*sally|j\.?\s*co|jco|indomaret|alfamart|alfamidi|kuota|axis|telkomsel|mart|toko|store|resto|buffet)/i.test(l) && !/struk\s*pembelian/i.test(l)) ||
+      lines.find((l) => !/^(y\/n|tanggal|id\s*transaksi|no\.?\s*hp|table|date|open|print|\d{2}\/\d{2}\/\d{4})/i.test(l)) ||
       'Struk Belanja';
 
-    const merchant = sanitizeAIText(brandLine).slice(0, 40);
+    const merchant = stripSlopStrings(sanitizeAIText(brandLine)).replace(/^[~,\s.-]+|[~,\s.-]+$/g, '').slice(0, 40) || 'Struk Belanja';
     const classified = classifyReceiptStructure(text, merchant);
 
     return {
       amount,
       date,
       note: classified.note,
+      receiptType: classified.receiptType,
       categoryHint: classified.categoryName
     };
+  }
+
+  function enhanceBlurryReceiptDataUrl(dataUrl) {
+    return new Promise((resolve) => {
+      try {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(2, Math.max(1.25, 1400 / Math.max(img.width || 1, img.height || 1)));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round((img.width || 600) * scale));
+          canvas.height = Math.max(1, Math.round((img.height || 800) * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.filter = 'grayscale(100%) contrast(165%) brightness(108%)';
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.9));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      } catch (_) {
+        resolve(dataUrl);
+      }
+    });
   }
 
   function loadTesseractOCR() {
@@ -1567,11 +1596,16 @@
     try {
       const Tess = await loadTesseractOCR();
       if (!Tess || typeof Tess.recognize !== 'function') return null;
-      const timer = new Promise((resolve) => setTimeout(() => resolve(null), 9000));
-      const job = Tess.recognize(dataUrl, 'eng').then((r) => r?.data?.text || '');
-      const rawText = await Promise.race([job, timer]);
-      if (!rawText) return null;
-      const parsed = parseReceiptTextToTx(rawText);
+      const enhancedUrl = await enhanceBlurryReceiptDataUrl(dataUrl);
+      const runOnce = (srcUrl) => {
+        const timer = new Promise((resolve) => setTimeout(() => resolve(''), 6500));
+        const job = Tess.recognize(srcUrl, 'eng').then((r) => r?.data?.text || '');
+        return Promise.race([job, timer]);
+      };
+      const [rawA, rawB] = await Promise.all([runOnce(dataUrl), runOnce(enhancedUrl)]);
+      const mergedText = `${rawA || ''}\n${rawB || ''}`.trim();
+      if (!mergedText) return null;
+      const parsed = parseReceiptTextToTx(mergedText);
       if (parsed && toIntRupiah(parsed.amount) >= 500) {
         return parsed;
       }
@@ -1590,12 +1624,15 @@
     const base64 = dataUrl.split(',')[1] || '';
     if (!base64) return null;
 
+    const enhancedUrl = await enhanceBlurryReceiptDataUrl(dataUrl);
+    const enhancedBase64 = enhancedUrl.split(',')[1] || base64;
+
     const prompt =
-      'Baca struk belanja ini dengan akurat (anti-slop: jangan mengarang nominal atau kategori). ' +
-      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"category":"Struk Belanja | Struk Pulsa / Kuota / Wifi | Struk Jajan (MOMOYO) | Struk Jajan (GACOAN) | Struk Jajan (SOUR SALLY) | Struk Jajan (J.CO) | Struk Transportasi | Struk Tagihan"}';
+      'Baca struk ini (meski buram/miring/terpotong) secara akurat dan anti-slop (jangan mengarang, jangan pakai frasa penolakan). ' +
+      'Kembalikan HANYA JSON valid: {"merchant":"...","date":"YYYY-MM-DD","total":0,"receiptType":"Struk Pulsa / Kuota / Wifi | Struk Belanja","category":"Struk Pulsa / Kuota / Wifi | Struk Belanja | Belanja Harian | Cicilan / Utang | Sekolah / Pendidikan | Hiburan / Nongkrong | Jajan / Ngemil | Servis Kendaraan | Pulsa / Kuota / Wifi | Lainnya | Makan & Minum | Kesehatan / Obat | Tagihan / Listrik | Transportasi / Bensin"}';
 
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const killer = setTimeout(() => ctrl?.abort(), 3800);
+    const killer = setTimeout(() => ctrl?.abort(), 4500);
 
     try {
       const resp = await fetch(endpoint, {
@@ -1604,25 +1641,26 @@
         signal: ctrl?.signal,
         body: JSON.stringify({
           prompt,
-          imageBase64: base64,
+          imageBase64: enhancedBase64,
           mimeType: 'image/jpeg'
         })
       });
       if (!resp.ok) return null;
       const data = await resp.json();
-      const raw = String(data?.reply || data?.text || data?.response || '');
+      const raw = stripSlopStrings(String(data?.reply || data?.text || data?.response || ''));
       const jsonMatch = raw.match(/\{[\s\S]*\}/);
       if (!jsonMatch) return null;
       const parsed = JSON.parse(jsonMatch[0]);
       const amount = toIntRupiah(parsed.total);
       if (amount < 500 || amount > 200000000) return null;
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.date || '')) ? parsed.date : getTodayISO();
-      const merchant = sanitizeAIText(parsed.merchant || 'Struk Belanja').slice(0, 40);
-      const classified = classifyReceiptStructure(raw, merchant, sanitizeAIText(parsed.category || ''));
+      const merchant = stripSlopStrings(sanitizeAIText(parsed.merchant || '')).replace(/^[~,\s.-]+|[~,\s.-]+$/g, '').slice(0, 40);
+      const classified = classifyReceiptStructure(raw, merchant, parsed.category || parsed.receiptType || '');
       return {
         amount,
         date,
         note: classified.note,
+        receiptType: classified.receiptType,
         categoryHint: classified.categoryName
       };
     } catch (_) {
@@ -1670,6 +1708,7 @@
       accountId: defaultAcc.id,
       toAccountId: null,
       note: cleanNote,
+      receiptType: sanitizeAIText(arguments[0]?.receiptType || cat.name),
       createdAt: new Date().toISOString()
     };
 
@@ -1718,7 +1757,7 @@
     scanBusy = true;
     const statusEl = document.getElementById('scan-status');
     const scanBtn = document.getElementById('btn-capture-scan');
-    if (statusEl) statusEl.textContent = 'Membaca nominal dan detail belanja...';
+    if (statusEl) statusEl.textContent = 'Membaca jenis, tanggal & kategori struk...';
     if (scanBtn) {
       scanBtn.disabled = true;
       scanBtn.classList.add('ian-scanning-pulse');
@@ -1732,8 +1771,8 @@
       const parsed = aiRes || localRes;
 
       if (!parsed || toIntRupiah(parsed.amount) < 500) {
-        if (statusEl) statusEl.textContent = 'Nominal tidak terdeteksi otomatis.';
-        showInlineScanQuickForm('Foto terlalu buram/terpotong. Masukkan nominal struk:');
+        if (statusEl) statusEl.textContent = 'Foto terlalu buram. Silakan lengkapi nominal struk:';
+        showInlineScanQuickForm('Struk buram/terpotong — masukkan nominal & kategori:');
         return;
       }
 
@@ -2551,7 +2590,7 @@
     }
 
     // Anti-slop: hapus frasa robotik / filler di tengah kalimat
-    cleaned = cleaned
+    cleaned = stripSlopStrings(cleaned)
       .replace(/\b(penting untuk diingat bahwa|perlu dicatat bahwa|tidak dapat dipungkiri bahwa|dengan kata lain,)\s*/gi, '')
       .replace(/\s{2,}/g, ' ')
       .replace(/ \n/g, '\n');
@@ -2565,7 +2604,7 @@
     }
 
     if (!cleaned || cleaned.length < 2) {
-      return 'Data belum cukup untuk dijawab. Coba ajukan pertanyaan yang lebih spesifik.';
+      return 'Tidak ada catatan tambahan.';
     }
 
     // Hapus baris duplikat (anti-loop / anti-halusinasi berulang)
@@ -3405,7 +3444,7 @@
   async function renderBudgets() {
     const month = getCurrentMonthISO();
     const [budgets, cats, txs] = await Promise.all([dbGetAllSafe('budgets'), dbGetAllSafe('categories'), dbGetAllSafe('transactions')]);
-    const expCats = cats.filter((c) => c.type === 'expense');
+    const expCats = cats.filter((c) => c.type === 'expense' && !/data belum cukup|coba aju/i.test(c.name || ''));
     const catMap = Object.fromEntries(cats.map((c) => [c.id, c.name]));
 
     const usedMap = {};
@@ -4048,7 +4087,7 @@
       if (!file) return;
       e.target.value = '';
       try {
-        const dataUrl = await readImageAsCompressedDataUrl(file, 960, 0.88);
+        const dataUrl = await readImageAsCompressedDataUrl(file, 1080, 0.9);
         pushMsg('user', 'Mengirim foto struk...', dataUrl);
 
         if (IS_DEMO_MODE) {
@@ -4060,18 +4099,30 @@
           tryOcrReceiptWithAI(dataUrl),
           tryOcrReceiptLocal(dataUrl)
         ]);
-        const parsed = aiRes || localRes;
-        if (!parsed || toIntRupiah(parsed.amount) < 500) {
-          pushMsg('bot', 'Nominal pada gambar belum terbaca jelas. Coba ketik manual, misalnya: "belanja 35rb".');
+        const merged = {
+          amount: toIntRupiah(aiRes?.amount) >= 500 ? aiRes.amount : (localRes?.amount || 0),
+          date: (aiRes?.date && aiRes.date !== getTodayISO()) ? aiRes.date : (localRes?.date || aiRes?.date || getTodayISO()),
+          receiptType: aiRes?.receiptType || localRes?.receiptType || 'Struk Belanja',
+          categoryHint: resolveTelegramCategory(aiRes?.categoryHint || localRes?.categoryHint || '', `${aiRes?.note || ''} ${localRes?.note || ''}`),
+          note: (aiRes?.note && !/^[~,\s.-]+$/.test(aiRes.note)) ? aiRes.note : (localRes?.note || aiRes?.categoryHint || 'Struk Belanja')
+        };
+
+        if (toIntRupiah(merged.amount) < 500) {
+          const fallbackTx = {
+            amount: 0,
+            date: merged.date,
+            receiptType: merged.receiptType,
+            categoryHint: merged.categoryHint,
+            note: `${merged.note} (Perlu Cek Nominal)`
+          };
+          pushMsg('bot', `Struk buram terdeteksi sebagai ${merged.receiptType} (${merged.categoryHint}, tanggal ${formatDateID(merged.date)}). Nominal belum terbaca — ketik nominalnya (misal: "belanja 35rb") agar langsung tercatat.`);
+          void fallbackTx;
           return;
         }
 
-        const ok = await saveScannedTransaction(parsed);
+        const ok = await saveScannedTransaction(merged);
         if (ok) {
-          pushMsg('bot', `Struk berhasil dicatat:
-• Deskripsi: ${parsed.note}
-• Nominal: ${formatRp(parsed.amount)}
-• Kategori: ${parsed.categoryHint || 'Struk Belanja'}`);
+          pushMsg('bot', `Struk otomatis dicatat:\n• Tanggal: ${formatDateID(merged.date)}\n• Jenis Struk: ${merged.receiptType}\n• Kategori: ${merged.categoryHint}\n• Deskripsi: ${merged.note}\n• Nominal: ${formatRp(merged.amount)}`);
         } else {
           pushMsg('bot', 'Struk terbaca, tapi gagal disimpan ke database.');
         }
