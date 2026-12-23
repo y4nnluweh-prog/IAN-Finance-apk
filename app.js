@@ -15,6 +15,12 @@
   const TG_SYNC_BASE = 'https://ian-finance-apk.y4nnluweh.workers.dev/sync-transactions';
   const TG_CHAT_KEY = 'ian_tg_chat_id';
 
+  // Logo resmi Telegram (SVG inline, anti pecah & tanpa request eksternal)
+  const TG_LOGO_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="display:block; flex-shrink:0;">
+    <circle cx="12" cy="12" r="11" fill="#26A5E4" stroke="var(--border)" stroke-width="1.6"/>
+    <path d="M16.9 7.6L15.1 16.2c-.14.62-.5.77-1.02.48l-2.8-2.06-1.35 1.3c-.15.15-.28.28-.57.28l.2-2.86 5.2-4.7c.23-.2-.05-.31-.35-.11L8.1 12.6 5.34 11.73c-.6-.19-.61-.6.13-.89l10.78-4.16c.5-.19.93.11.65.92z" fill="#ffffff"/>
+  </svg>`;
+
   const TG_CATEGORIES = [
     'Belanja Harian',
     'Cicilan / Utang',
@@ -47,7 +53,7 @@
     const exact = TG_CATEGORIES.find((c) => c.toLowerCase() === clean.toLowerCase());
     if (exact) return exact;
     const lower = clean.toLowerCase();
-    if (/momoyo|gacoan|es krim|boba|mixue|jajan|ngemil|snack|seblak|cilok|gorengan|cireng/.test(lower)) return 'Jajan / Ngemil';
+    if (/momoyo|gacoan|sour\s*sally|es krim|boba|mixue|jajan|ngemil|snack|seblak|cilok|gorengan|cireng/.test(lower)) return 'Jajan / Ngemil';
     if (/kuota|pulsa|wifi|indihome|paket data|telkomsel|axis|xl|tri|im3/.test(lower)) return 'Pulsa / Kuota / Wifi';
     if (/makan|minum|nasi|warung|ayam|kopi|teh|soto|bakso|mie|warteg|geprek/.test(lower)) return 'Makan & Minum';
     if (/bensin|pertalite|pertamax|solar|ojek|gojek|grab|maxim|parkir|angkot|tol/.test(lower)) return 'Transportasi / Bensin';
@@ -61,6 +67,14 @@
     return 'Lainnya';
   }
 
+  function updateTelegramStatusBadge() {
+    const badge = document.getElementById('tg-status-badge');
+    if (!badge) return;
+    const hasCode = Boolean((localStorage.getItem(TG_CHAT_KEY) || '').trim());
+    badge.textContent = hasCode ? 'Terhubung' : 'Belum Terhubung';
+    badge.className = `badge ${hasCode ? 'badge-income' : 'badge-warn'}`;
+  }
+
   async function syncTelegramTransactions(silent = true, statusEl = null) {
     if (IS_DEMO_MODE) {
       if (!silent && statusEl) statusEl.textContent = 'Sync Telegram dinonaktifkan di Mode Demo.';
@@ -68,16 +82,33 @@
     }
     const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
     if (!chatId) {
-      if (!silent && statusEl) statusEl.textContent = 'Masukkan Kode Sync Telegram terlebih dahulu.';
+      if (!silent && statusEl) statusEl.textContent = 'Masukkan kode aktivasi telegram terlebih dahulu.';
+      updateTelegramStatusBadge();
       return 0;
     }
 
     try {
-      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`);
+      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, {
+        method: 'GET',
+        cache: 'no-store'
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const list = await res.json();
+      const payload = await res.json();
 
-      if (!Array.isArray(list) || list.length === 0) {
+      // Dukung respons array langsung maupun objek wrapper ({ transactions / data / items })
+      const list = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.transactions)
+          ? payload.transactions
+          : Array.isArray(payload?.data)
+            ? payload.data
+            : Array.isArray(payload?.items)
+              ? payload.items
+              : [];
+
+      updateTelegramStatusBadge();
+
+      if (list.length === 0) {
         if (!silent && statusEl) statusEl.textContent = 'Belum ada transaksi baru dari Telegram.';
         return 0;
       }
@@ -120,17 +151,17 @@
         addedCount += 1;
       }
 
-      // Hapus antrean di server Cloudflare KV setelah sukses tersimpan di IndexedDB
-      await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, { method: 'DELETE' });
-
+      // Hapus antrean di server Cloudflare KV setelah sukses tersimpan ke IndexedDB
       if (addedCount > 0) {
+        await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, { method: 'DELETE' }).catch(() => {});
         await refreshNotifications(false);
         triggerSuccessFeedback(false);
-        showToast(`${addedCount} transaksi dari @IANFintechBot berhasil dicatat!`, 'success');
+        showToast(`${addedCount} transaksi dari Telegram berhasil dicatat!`, 'success');
         if (!silent && statusEl) {
-          statusEl.textContent = `Berhasil menyinkronkan ${addedCount} transaksi dari @IANFintechBot!`;
+          statusEl.textContent = `Berhasil menyinkronkan ${addedCount} transaksi baru!`;
         }
-        if (currentPage === 'dashboard' || currentPage === 'transactions') {
+        // Refresh tampilan aktif otomatis (Dashboard/Transaksi) agar angka pemasukan, pengeluaran, grafik & transaksi terbaru langsung terupdate
+        if (['dashboard', 'transactions', 'accounts', 'budgets', 'calendar', 'reports'].includes(currentPage)) {
           navigate(currentPage);
         }
       } else if (!silent && statusEl) {
@@ -143,6 +174,120 @@
       }
       return 0;
     }
+  }
+
+  // Hapus tombol Bot lama di topbar & kartu Keamanan Sidik Jari duplikat (yang bawah / tidak berfungsi)
+  function cleanupDuplicateUIElements() {
+    // 1. Hapus tombol Bot di topbar (sudah dipindah menjadi tombol melayang)
+    const topbar = document.querySelector('.topbar');
+    if (topbar) {
+      topbar.querySelectorAll('a[href*="t.me"], button[id*="tg"], a[id*="tg"], [data-tg-topbar]').forEach((el) => el.remove());
+      topbar.querySelectorAll('a, button').forEach((el) => {
+        if (/^\s*(✈️\s*)?bot\s*$/i.test(el.textContent || '')) el.remove();
+      });
+    }
+
+    // 2. Di halaman Profil: hapus kartu "Keamanan Sidik Jari" duplikat kedua (yang bawah)
+    if (currentPage === 'settings') {
+      const content = document.getElementById('page-content');
+      if (content) {
+        const cards = [...content.querySelectorAll('.card')].filter((c) => /keamanan\s*sidik\s*jari/i.test(c.textContent || ''));
+        if (cards.length > 1) {
+          cards.slice(1).forEach((dupCard) => dupCard.remove());
+        }
+      }
+    }
+  }
+
+  function injectTelegramFloatingStyles() {
+    if (document.getElementById('ian-tg-fab-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ian-tg-fab-style';
+    style.textContent = `
+      @keyframes ianTgFloat {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      #ian-tg-fab {
+        position: fixed;
+        right: 16px;
+        bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+        z-index: 930;
+        display: none;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 13px;
+        border-radius: 999px;
+        border: 2.5px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 800;
+        text-decoration: none;
+        box-shadow: 0 4px 0 var(--border);
+        cursor: pointer;
+        animation: ianTgFloat 3.2s ease-in-out infinite;
+        transition: transform 180ms cubic-bezier(0.34, 1.36, 0.64, 1), box-shadow 180ms ease;
+        -webkit-tap-highlight-color: transparent;
+        white-space: nowrap;
+      }
+      #ian-tg-fab:hover {
+        box-shadow: 0 5px 0 var(--border);
+      }
+      #ian-tg-fab:active {
+        transform: translateY(2px) scale(0.96) !important;
+        box-shadow: 0 2px 0 var(--border);
+        animation: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #ian-tg-fab {
+          animation: none !important;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function ensureTelegramFloatingButton() {
+    injectTelegramFloatingStyles();
+    cleanupDuplicateUIElements();
+
+    let fab = document.getElementById('ian-tg-fab');
+    if (!fab) {
+      fab = document.createElement('a');
+      fab.id = 'ian-tg-fab';
+      fab.href = TG_BOT_URL;
+      fab.target = '_blank';
+      fab.rel = 'noopener';
+      fab.setAttribute('aria-label', 'Catat via Telegram');
+      fab.innerHTML = `${TG_LOGO_SVG}<span>Catat via Telegram</span>`;
+      document.body.appendChild(fab);
+    }
+    syncTelegramFabVisibility();
+  }
+
+  function syncTelegramFabVisibility() {
+    const fab = document.getElementById('ian-tg-fab');
+    if (!fab) return;
+    const appEl = document.getElementById('app');
+    const pinEl = document.getElementById('pin-screen');
+    const modalEl = document.getElementById('modal-backdrop');
+    const isUnlocked =
+      Boolean(appEl) &&
+      !appEl.classList.contains('hidden') &&
+      (!pinEl || pinEl.classList.contains('hidden'));
+    const isModalOpen = Boolean(modalEl) && !modalEl.classList.contains('hidden');
+    const drawerOpen = isDrawerCurrentlyOpen();
+
+    // Tampil melayang di semua halaman/menu saat aplikasi terbuka & tidak tertutup modal/drawer
+    const show = isUnlocked && !isModalOpen && !drawerOpen;
+    fab.style.display = show ? 'inline-flex' : 'none';
+    fab.style.pointerEvents = show ? 'auto' : 'none';
+    // Beri jarak aman lebih rendah jika bukan di Dashboard (karena dock bawah hanya tampil di Dashboard)
+    fab.style.bottom = currentPage === 'dashboard'
+      ? 'calc(92px + env(safe-area-inset-bottom, 0px))'
+      : 'calc(18px + env(safe-area-inset-bottom, 0px))';
   }
 
   let deferredInstallPrompt = null;
@@ -1184,6 +1329,7 @@
     const show = isUnlocked && !isModalOpen && !drawerOpen && currentPage === 'dashboard';
     dock.style.display = show ? 'flex' : 'none';
     dock.style.pointerEvents = show ? 'auto' : 'none';
+    syncTelegramFabVisibility();
   }
 
   function resetIdleTimer() {
@@ -2179,7 +2325,16 @@
     resetIdleTimer();
     await navigate(currentPage);
     refreshNotifications(false).catch(() => {});
+    ensureTelegramFloatingButton();
     syncTelegramTransactions(true).catch(() => {});
+    // Auto-poll ringan setiap 30 detik saat tab aktif agar transaksi Telegram langsung masuk
+    if (!window.__ianTgPollTimer) {
+      window.__ianTgPollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !document.getElementById('app')?.classList.contains('hidden')) {
+          syncTelegramTransactions(true).catch(() => {});
+        }
+      }, 30000);
+    }
   }
 
   /* ==================== GLOBAL EVENTS ==================== */
@@ -2420,7 +2575,7 @@
       case 'ai': await renderAI(); break;
       case 'reports': await renderReports(); break;
       case 'notification_detail': await renderNotificationDetailPage(); break;
-      case 'settings': await renderSettings(); break;
+      case 'settings': await renderSettings(); cleanupDuplicateUIElements(); break;
     }
     replayPageMotion();
   }
@@ -3726,19 +3881,19 @@
 
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <h3 style="margin:0;">Bot Telegram Sync</h3>
-            <span class="badge ${localStorage.getItem(TG_CHAT_KEY) ? 'badge-income' : 'badge-warn'}">${localStorage.getItem(TG_CHAT_KEY) ? 'Terhubung' : 'Belum Diatur'}</span>
+            <h3 style="margin:0; display:inline-flex; align-items:center; gap:7px;">${TG_LOGO_SVG}<span>Telegram Ai Sync</span></h3>
+            <span id="tg-status-badge" class="badge ${(localStorage.getItem(TG_CHAT_KEY) || '').trim() ? 'badge-income' : 'badge-warn'}">${(localStorage.getItem(TG_CHAT_KEY) || '').trim() ? 'Terhubung' : 'Belum Terhubung'}</span>
           </div>
           <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
             Ketik pengeluaran cepat di <b>@IANFintechBot</b> (contoh: <i>jajan momoyo 15rb</i>), lalu otomatis masuk ke IAN Finance.
           </div>
           <div class="field" style="margin-bottom:8px;">
-            <label>Kode Sync Telegram (ketik /start di bot)</label>
-            <input id="set-tg-chat-id" value="${escHtml((localStorage.getItem(TG_CHAT_KEY) || '').trim())}" placeholder="Contoh: 123456789" />
+            <label>kode aktivasi telegram</label>
+            <input id="set-tg-chat-id" value="${escHtml((localStorage.getItem(TG_CHAT_KEY) || '').trim())}" placeholder="Contoh: 7334836777" />
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync-tg">Simpan & Sync</button>
-            <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-info btn-sm" style="text-decoration:none;">Buka @IANFintechBot</a>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync-tg">💾 Simpan Koneksi</button>
+            <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-info btn-sm" style="text-decoration:none;">✈️ Buka Telegram Bot</a>
           </div>
           <div id="tg-sync-status" style="font-size:12px; font-weight:700; color:var(--text-muted);"></div>
         </div>
@@ -3843,6 +3998,7 @@
       const val = (document.getElementById('set-tg-chat-id')?.value || '').trim();
       const statusEl = document.getElementById('tg-sync-status');
       localStorage.setItem(TG_CHAT_KEY, val);
+      updateTelegramStatusBadge();
       if (!val) {
         if (statusEl) statusEl.textContent = 'Kode Sync Telegram dihapus.';
         showToast('Kode Sync Telegram dihapus.', 'info');
