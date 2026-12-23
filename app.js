@@ -995,13 +995,15 @@
     const nav = document.getElementById('sidebar-nav');
     if (!nav || nav.querySelector('button[data-page="telegram"]')) return;
 
+    const aiBtn = nav.querySelector('button[data-page="ai"]') || nav.querySelector('button');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.page = 'telegram';
+    if (aiBtn && aiBtn.className) {
+      btn.className = aiBtn.className.replace(/\bactive\b/g, '').trim();
+    }
     btn.innerHTML = `${TG_LOGO_SVG}<span>Catat via Telegram</span>`;
-    btn.style.display = 'flex';
-    btn.style.alignItems = 'center';
-    btn.style.gap = '9px';
+    btn.style.cssText = 'display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:none;box-shadow:none;cursor:pointer;font-family:inherit;color:inherit;';
 
     btn.addEventListener('click', () => {
       navigate('telegram');
@@ -1010,7 +1012,6 @@
       syncScanDockVisibility();
     });
 
-    const aiBtn = nav.querySelector('button[data-page="ai"]');
     if (aiBtn && aiBtn.parentNode === nav) {
       aiBtn.insertAdjacentElement('afterend', btn);
     } else {
@@ -3588,10 +3589,191 @@
     };
   }
 
+  /* Konfigurasi tombol bot Telegram — otomatis sinkron jika Worker mengirim daftar buttons/keyboard */
+  const TG_DEFAULT_BUTTONS = [
+    { id: 'sync_code', label: '🔑 Kode Sync Saya', action: 'sync_code' },
+    { id: 'check_queue', label: '📊 Cek Antrean', action: 'check_queue' },
+    { id: 'how_scan', label: '📷 Cara Scan Struk', action: 'how_scan' },
+    { id: 'guide', label: '❓ Panduan Catat', action: 'guide' },
+    { id: 'clear_queue', label: '🗑️ Kosongkan Antrean', action: 'clear_queue', full: true }
+  ];
+  const TG_BUTTONS_CACHE_KEY = 'ian_tg_bot_buttons_v1';
+
+  function loadTelegramButtons() {
+    try {
+      const raw = localStorage.getItem(TG_BUTTONS_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (_) {}
+    return TG_DEFAULT_BUTTONS;
+  }
+
+  function injectTelegramChatStyles() {
+    if (document.getElementById('ian-tg-iphone-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ian-tg-iphone-style';
+    style.textContent = `
+      .tg-header-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .tg-header-title {
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 16px;
+        font-weight: 800;
+        min-width: 0;
+      }
+      .tg-header-title span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tg-header-actions {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .tg-header-actions .btn {
+        flex: 1 1 0;
+        justify-content: center;
+        white-space: nowrap;
+        padding: 6px 8px;
+        font-size: 12px;
+      }
+      .tg-qp-strip {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+      .tg-qp-strip::-webkit-scrollbar {
+        display: none;
+      }
+      .tg-qp-strip .btn {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        border-radius: 999px;
+        padding: 5px 11px;
+        font-size: 11.5px;
+      }
+      #tg-chat-box.tg-iphone-box {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        padding: 12px 10px !important;
+        min-height: 220px !important;
+        max-height: 360px !important;
+        overflow-y: auto !important;
+        background: var(--input-bg) !important;
+        border: 2px solid var(--border) !important;
+        border-radius: 16px !important;
+      }
+      .tg-bubble-row {
+        display: flex;
+        width: 100%;
+        flex: 0 0 auto;
+      }
+      .tg-bubble-row.is-user {
+        justify-content: flex-end;
+      }
+      .tg-bubble-row.is-bot {
+        justify-content: flex-start;
+      }
+      .tg-bubble {
+        position: relative;
+        width: fit-content;
+        max-width: 82%;
+        padding: 9px 13px 7px;
+        border-radius: 18px;
+        font-size: 13.5px;
+        line-height: 1.4;
+        word-break: break-word;
+        white-space: pre-wrap;
+        flex: 0 0 auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+      }
+      .tg-bubble-row.is-user .tg-bubble {
+        background: #007AFF;
+        color: #FFFFFF;
+        border-bottom-right-radius: 5px;
+      }
+      .tg-bubble-row.is-bot .tg-bubble {
+        background: #E9E9EB;
+        color: #111111;
+        border-bottom-left-radius: 5px;
+      }
+      [data-theme="dark"] .tg-bubble-row.is-bot .tg-bubble,
+      [data-theme="night"] .tg-bubble-row.is-bot .tg-bubble {
+        background: #2C2C2E;
+        color: #F2F2F7;
+      }
+      .tg-bubble-time {
+        font-size: 10px;
+        opacity: 0.72;
+        margin-top: 3px;
+        text-align: right;
+        line-height: 1;
+      }
+      .tg-bot-kbd {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .tg-bot-kbd-btn {
+        appearance: none;
+        border: 2px solid var(--border);
+        border-radius: 11px;
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 8px 10px;
+        cursor: pointer;
+        text-align: center;
+        box-shadow: 0 2px 0 var(--border);
+        transition: transform 120ms ease, box-shadow 120ms ease;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tg-bot-kbd-btn:active {
+        transform: translateY(2px);
+        box-shadow: 0 0 0 var(--border);
+      }
+      .tg-bot-kbd-btn.is-full {
+        grid-column: 1 / -1;
+      }
+      .tg-input-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 10px;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
   async function renderTelegramChat() {
+    injectTelegramChatStyles();
     const el = document.getElementById('page-content');
     const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
     let history = loadTelegramChatHistory();
+    let botButtons = loadTelegramButtons();
 
     if (!history.length) {
       history = [
@@ -3607,34 +3789,37 @@
 
     el.innerHTML = `
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-          <h3 style="margin:0; display:inline-flex; align-items:center; gap:7px;">
+        <div class="tg-header-top">
+          <h3 class="tg-header-title">
             ${TG_LOGO_SVG}
             <span>Catat via Telegram</span>
-            <span class="badge ${chatId ? 'badge-income' : 'badge-warn'}">${chatId ? 'Terhubung' : 'Lokal / Siap Sync'}</span>
           </h3>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm btn-info" id="tg-chat-sync">🔄 Sync</button>
-            <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="text-decoration:none;">✈️ Buka Bot</a>
-            <button type="button" class="btn btn-sm btn-danger" id="tg-chat-clear">Hapus</button>
-          </div>
+          <span class="badge ${chatId ? 'badge-income' : 'badge-warn'}" style="flex-shrink:0;">${chatId ? 'Terhubung' : 'Lokal / Siap Sync'}</span>
         </div>
 
-        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+        <div class="tg-header-actions">
+          <button type="button" class="btn btn-sm btn-info" id="tg-chat-sync">🔄 Sync</button>
+          <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="text-decoration:none; display:inline-flex; align-items:center;">✈️ Buka Bot</a>
+          <button type="button" class="btn btn-sm btn-danger" id="tg-chat-clear">Hapus</button>
+        </div>
+
+        <div class="tg-qp-strip">
           <button type="button" class="btn btn-sm" data-tg-qp="makan siang 20rb">Makan siang 20rb</button>
           <button type="button" class="btn btn-sm" data-tg-qp="jajan momoyo 15rb">Jajan momoyo 15rb</button>
           <button type="button" class="btn btn-sm" data-tg-qp="isi bensin 25rb">Isi bensin 25rb</button>
           <button type="button" class="btn btn-sm" data-tg-qp="beli kuota 50rb">Beli kuota 50rb</button>
         </div>
 
-        <div class="chat-box" id="tg-chat-box" style="min-height:300px; max-height:420px; overflow-y:auto;"></div>
+        <div id="tg-chat-box" class="tg-iphone-box"></div>
 
-        <form id="tg-chat-form" style="display:flex; gap:8px; align-items:center; margin-top:10px;">
+        <div id="tg-bot-kbd" class="tg-bot-kbd" aria-label="Tombol Bot Telegram"></div>
+
+        <form id="tg-chat-form" class="tg-input-row">
           <label class="btn btn-sm" title="Kirim Foto Struk / Gambar" style="cursor:pointer; flex-shrink:0; height:40px; display:inline-flex; align-items:center; justify-content:center; padding:0 11px;">
             🖼️
             <input type="file" id="tg-chat-image" accept="image/*" hidden />
           </label>
-          <input id="tg-chat-input" placeholder="Ketik catatan (cth: kopi 18rb) atau kirim foto..." style="flex:1; min-width:0; padding:10px; border:2px solid var(--border); border-radius:12px; font-family:inherit; background:var(--input-bg); color:var(--text);" />
+          <input id="tg-chat-input" placeholder="Ketik catatan (cth: kopi 18rb)..." style="flex:1; min-width:0; padding:10px; border:2px solid var(--border); border-radius:12px; font-family:inherit; background:var(--input-bg); color:var(--text);" />
           <button type="submit" class="btn btn-primary" id="tg-chat-send" style="flex-shrink:0;">Kirim</button>
         </form>
       </div>
@@ -3644,15 +3829,13 @@
       const box = document.getElementById('tg-chat-box');
       if (!box) return;
       box.innerHTML = history.map((m) => {
-        const cls = m.role === 'user' ? 'user' : 'model';
+        const isUser = m.role === 'user';
         const imgHtml = m.imageDataUrl
-          ? `<img src="${m.imageDataUrl}" alt="Lampiran struk" style="max-width:210px; max-height:220px; border-radius:10px; border:2px solid var(--border); display:block; margin-bottom:6px;" />`
+          ? `<img src="${m.imageDataUrl}" alt="Lampiran struk" style="max-width:200px; max-height:200px; border-radius:12px; display:block; margin-bottom:6px;" />`
           : '';
         return `
-          <div class="chat-msg ${cls}">
-            ${imgHtml}
-            <div>${escHtml(m.text || '')}</div>
-            ${m.time ? `<div style="font-size:10px; opacity:0.68; margin-top:4px; text-align:right;">${escHtml(m.time)}</div>` : ''}
+          <div class="tg-bubble-row ${isUser ? 'is-user' : 'is-bot'}">
+            <div class="tg-bubble">${imgHtml}${escHtml((m.text || '').trim())}${m.time ? `<div class="tg-bubble-time">${escHtml(m.time)}</div>` : ''}</div>
           </div>
         `;
       }).join('');
@@ -3671,6 +3854,80 @@
       saveTelegramChatHistory(history);
       drawChat();
     };
+
+    const drawBotButtons = () => {
+      const wrap = document.getElementById('tg-bot-kbd');
+      if (!wrap) return;
+      wrap.innerHTML = botButtons.map((b) => `
+        <button type="button" class="tg-bot-kbd-btn ${b.full ? 'is-full' : ''}" data-tg-btn="${escHtml(b.action || b.id || b.label)}">${escHtml(b.label)}</button>
+      `).join('');
+      wrap.querySelectorAll('[data-tg-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => handleBotButton(btn.dataset.tgBtn, btn.textContent || ''));
+      });
+    };
+
+    const handleBotButton = async (action, label) => {
+      const code = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+      if (action === 'sync_code') {
+        pushMsg('user', label || '🔑 Kode Sync Saya');
+        pushMsg('bot', code
+          ? `Kode aktivasi Telegram kamu: ${code}. Sudah terhubung dengan @IANFintechBot.`
+          : 'Kode aktivasi Telegram belum diatur. Buka menu Profil → Telegram Ai Sync untuk menyimpan kode kamu.');
+        return;
+      }
+      if (action === 'check_queue') {
+        pushMsg('user', label || '📊 Cek Antrean');
+        if (!code) {
+          pushMsg('bot', 'Masukkan kode aktivasi Telegram dulu di menu Profil agar bisa mengecek antrean.');
+          return;
+        }
+        try {
+          const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(code)}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const payload = await res.json();
+          const list = Array.isArray(payload) ? payload : (payload?.transactions || payload?.data || payload?.items || []);
+          pushMsg('bot', list.length
+            ? `Ada ${list.length} transaksi menunggu di antrean Telegram. Tekan tombol Sync di atas untuk memasukkannya.`
+            : 'Antrean Telegram kosong. Semua transaksi sudah sinkron.');
+        } catch (err) {
+          pushMsg('bot', `Gagal cek antrean: ${err?.message || 'Periksa koneksi.'}`);
+        }
+        return;
+      }
+      if (action === 'how_scan') {
+        pushMsg('user', label || '📷 Cara Scan Struk');
+        pushMsg('bot', 'Tekan ikon gambar (🖼️) di sebelah kolom ketik, lalu pilih foto struk belanja. Nominal, toko, dan kategori akan dibaca otomatis.');
+        return;
+      }
+      if (action === 'guide') {
+        pushMsg('user', label || '❓ Panduan Catat');
+        pushMsg('bot', 'Format cepat yang didukung:
+• Pengeluaran: "makan siang 20rb", "bensin 25000", "kuota 50k"
+• Pemasukan: "gaji 2jt", "bonus 150rb"
+• Struk: kirim foto langsung lewat tombol gambar.');
+        return;
+      }
+      if (action === 'clear_queue') {
+        pushMsg('user', label || '🗑️ Kosongkan Antrean');
+        if (!code) {
+          pushMsg('bot', 'Kode aktivasi Telegram belum diatur.');
+          return;
+        }
+        if (!confirm('Kosongkan antrean transaksi di server Telegram?')) return;
+        try {
+          await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(code)}`, { method: 'DELETE' });
+          pushMsg('bot', 'Antrean transaksi di server Telegram sudah dikosongkan.');
+        } catch (err) {
+          pushMsg('bot', `Gagal mengosongkan antrean: ${err?.message || 'Periksa koneksi.'}`);
+        }
+        return;
+      }
+      // Fallback untuk tombol kustom baru yang dikirim dari bot Telegram
+      pushMsg('user', label || action);
+      pushMsg('bot', `Tombol "${label || action}" terdeteksi dari bot Telegram. Jika perlu sinkronisasi data, tekan Sync.`);
+    };
+
+    drawBotButtons();
 
     const handleSendText = async (rawText) => {
       const text = String(rawText || '').trim();
