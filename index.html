@@ -91,13 +91,46 @@
       transform: translate(2px, 2px);
       box-shadow: none;
     }
-    .bio-profile-card {
+    .btn-tg-shortcut {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: #2AABEE !important;
+      color: #FFFFFF !important;
+      border: 2.5px solid #292929 !important;
+      border-radius: 10px;
+      box-shadow: 2px 2px 0 #292929;
+      font-weight: 800;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-tg-shortcut:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+    .bio-profile-card,
+    .tg-profile-card {
       background: var(--surface, #FFFFFF);
       border: 2.5px solid #292929;
       border-radius: 16px;
       box-shadow: 4px 4px 0 #292929;
       padding: 14px;
       margin: 14px 0;
+    }
+    .tg-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border: 2.5px solid #292929;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      background: var(--bg, #FAFAFA);
+      color: var(--text, #292929);
+      margin-bottom: 10px;
     }
     .bio-badge {
       display: inline-flex;
@@ -195,6 +228,7 @@
           <h2 class="topbar-title" id="page-title">Dashboard</h2>
         </div>
         <div class="topbar-actions">
+          <a href="https://t.me/IANFintechBot" target="_blank" rel="noopener" class="btn btn-sm btn-tg-shortcut" title="Input Cepat via Bot Telegram @IANFintechBot">✈️ Bot</a>
           <button type="button" class="btn btn-sm" id="btn-toggle-theme" title="Ganti Tema">🌗 Tema</button>
           <button type="button" class="btn btn-sm btn-primary" id="btn-quick-tx">+ Transaksi</button>
         </div>
@@ -408,6 +442,169 @@
       const content = document.getElementById('page-content');
       if (content) {
         const obs = new MutationObserver(() => { renderBioProfileCard(); });
+        obs.observe(content, { childList: true });
+      }
+    });
+  })();
+  </script>
+
+  <!-- PLUG-IN MANDIRI SYNC BOT TELEGRAM (@IANFintechBot) -->
+  <script>
+  (function () {
+    'use strict';
+    const TG_CHAT_KEY = 'ian_tg_chat_id';
+    const TG_BOT_URL = 'https://t.me/IANFintechBot';
+    const TG_SYNC_BASE = 'https://ian-finance-apk.y4nnluweh.workers.dev/sync-transactions';
+
+    function convertDDMMYYYYToISO(ddmmyyyy) {
+      if (!ddmmyyyy || typeof ddmmyyyy !== 'string') {
+        return new Date().toISOString().slice(0, 10);
+      }
+      const parts = ddmmyyyy.split('/');
+      if (parts.length === 3) {
+        return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      }
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    async function syncTelegramTransactions(silent = true, statusEl = null) {
+      const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+      if (!chatId) {
+        if (!silent && statusEl) statusEl.textContent = 'Masukkan Kode Sync Telegram terlebih dahulu.';
+        return 0;
+      }
+
+      try {
+        const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const list = await res.json();
+
+        if (!Array.isArray(list) || list.length === 0) {
+          if (!silent && statusEl) statusEl.textContent = 'Belum ada transaksi baru dari Telegram.';
+          return 0;
+        }
+
+        // Ambil akun default pertama jika tersedia
+        let defaultAccountId = '';
+        if (window.DB && typeof window.DB.getAll === 'function') {
+          try {
+            const accs = await window.DB.getAll('accounts');
+            if (accs && accs.length > 0) defaultAccountId = accs[0].id;
+          } catch {}
+        }
+
+        for (const tx of list) {
+          const isoDate = convertDDMMYYYYToISO(tx.date);
+          const record = {
+            id: tx.id || ('tg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+            type: tx.type || 'expense',
+            amount: Number(tx.amount) || 0,
+            category: tx.category || 'Lainnya',
+            date: isoDate,
+            note: (tx.title || tx.note || 'Transaksi Telegram') + ' (Telegram)',
+            accountId: defaultAccountId,
+            source: 'telegram',
+            createdAt: Date.now()
+          };
+
+          if (window.DB && typeof window.DB.add === 'function') {
+            await window.DB.add('transactions', record);
+          } else if (window.DB && typeof window.DB.put === 'function') {
+            await window.DB.put('transactions', record);
+          }
+        }
+
+        // Hapus antrean di Cloudflare KV setelah sukses tersimpan lokal
+        await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, { method: 'DELETE' });
+
+        if (!silent && statusEl) {
+          statusEl.textContent = `Berhasil menyinkronkan ${list.length} transaksi dari @IANFintechBot!`;
+        }
+
+        // Muat ulang tampilan dashboard jika sedang aktif
+        const activeBtn = document.querySelector('#sidebar-nav .nav-btn.active, #bottom-nav button.active');
+        if (activeBtn && list.length > 0) activeBtn.click();
+
+        return list.length;
+      } catch (err) {
+        if (!silent && statusEl) {
+          statusEl.textContent = 'Gagal sync Telegram: ' + (err?.message || 'Cek koneksi internet.');
+        }
+        return 0;
+      }
+    }
+
+    function renderTelegramProfileCard() {
+      const content = document.getElementById('page-content');
+      if (!content) return;
+      const hasPinSection = /Ganti PIN Keamanan/i.test(content.textContent || '');
+      if (!hasPinSection) return;
+
+      let card = document.getElementById('ian-tg-profile-card');
+      const savedId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+
+      if (!card) {
+        card = document.createElement('section');
+        card.id = 'ian-tg-profile-card';
+        card.className = 'tg-profile-card';
+
+        const bioCard = document.getElementById('ian-bio-profile-card');
+        if (bioCard && bioCard.parentElement) {
+          bioCard.parentElement.insertBefore(card, bioCard);
+        } else {
+          content.appendChild(card);
+        }
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <h3 style="margin:0;font-size:15.5px;font-weight:800;">✈️ Bot Telegram Sync</h3>
+          <span class="bio-badge ${savedId ? 'on' : 'off'}">${savedId ? 'Terhubung' : 'Belum Diatur'}</span>
+        </div>
+        <p style="margin:0 0 10px;font-size:12.5px;color:var(--text-muted,#666);">
+          Ketik pengeluaran cepat di <b>@IANFintechBot</b> (contoh: <i>jajan momoyo 15rb</i>), lalu otomatis masuk ke IAN Finance.
+        </p>
+        <label for="ian-tg-chat-input" style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Kode Sync Telegram (ketik /start di bot)</label>
+        <input type="text" id="ian-tg-chat-input" class="tg-input" placeholder="Contoh: 123456789" value="${savedId}" />
+        <p id="ian-tg-status" style="margin:0 0 10px;font-size:12px;font-weight:700;color:var(--text-muted,#666);"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="btn-tg-save-sync" class="btn btn-sm btn-primary">💾 Simpan & Sync</button>
+          <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-sm btn-tg-shortcut">✈️ Buka @IANFintechBot</a>
+        </div>
+      `;
+
+      const inputEl = document.getElementById('ian-tg-chat-input');
+      const statusEl = document.getElementById('ian-tg-status');
+      const saveBtn = document.getElementById('btn-tg-save-sync');
+
+      if (saveBtn) {
+        saveBtn.onclick = async () => {
+          const val = (inputEl.value || '').trim();
+          localStorage.setItem(TG_CHAT_KEY, val);
+          if (!val) {
+            statusEl.textContent = 'Kode Sync dihapus.';
+            renderTelegramProfileCard();
+            return;
+          }
+          statusEl.textContent = 'Menyinkronkan transaksi dari Telegram...';
+          await syncTelegramTransactions(false, statusEl);
+          const badge = card.querySelector('.bio-badge');
+          if (badge) {
+            badge.className = 'bio-badge on';
+            badge.textContent = 'Terhubung';
+          }
+        };
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // Auto-sync saat aplikasi dibuka
+      setTimeout(() => { syncTelegramTransactions(true); }, 1800);
+
+      // Pantau perubahan halaman untuk merender kartu Telegram di menu Profil
+      const content = document.getElementById('page-content');
+      if (content) {
+        const obs = new MutationObserver(() => { renderTelegramProfileCard(); });
         obs.observe(content, { childList: true });
       }
     });
