@@ -30,7 +30,7 @@
   function getSavedSessionPage() {
     try {
       const p = sessionStorage.getItem(SESSION_PAGE_KEY);
-      const valid = ['dashboard','transactions','accounts','installments','vehicles','savings','debts','budgets','calendar','ai','reports','settings'];
+      const valid = ['dashboard','transactions','accounts','installments','vehicles','savings','debts','budgets','calendar','ai','telegram','reports','settings'];
       return (p && valid.includes(p)) ? p : 'dashboard';
     } catch (_) {
       return 'dashboard';
@@ -55,6 +55,7 @@
   const TG_BOT_URL = 'https://t.me/IANFintechBot';
   const TG_SYNC_BASE = 'https://ian-finance-apk.y4nnluweh.workers.dev/sync-transactions';
   const TG_CHAT_KEY = 'ian_tg_chat_id';
+  const TG_CHAT_HISTORY_KEY = 'ian_tg_chat_history_v1';
 
   // Logo resmi Telegram (SVG inline, anti pecah & tanpa request eksternal)
   const TG_LOGO_SVG = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="display:block; flex-shrink:0;">
@@ -296,13 +297,12 @@
 
     let fab = document.getElementById('ian-tg-fab');
     if (!fab) {
-      fab = document.createElement('a');
+      fab = document.createElement('button');
+      fab.type = 'button';
       fab.id = 'ian-tg-fab';
-      fab.href = TG_BOT_URL;
-      fab.target = '_blank';
-      fab.rel = 'noopener';
       fab.setAttribute('aria-label', 'Catat via Telegram');
       fab.innerHTML = `${TG_LOGO_SVG}<span>Catat via Telegram</span>`;
+      fab.addEventListener('click', () => navigate('telegram'));
       document.body.appendChild(fab);
     }
     syncTelegramFabVisibility();
@@ -322,7 +322,7 @@
     const drawerOpen = isDrawerCurrentlyOpen();
 
     // Tampil melayang di semua halaman/menu saat aplikasi terbuka & tidak tertutup modal/drawer
-    const show = isUnlocked && !isModalOpen && !drawerOpen;
+    const show = isUnlocked && !isModalOpen && !drawerOpen && currentPage !== 'telegram';
     fab.style.display = show ? 'inline-flex' : 'none';
     fab.style.pointerEvents = show ? 'auto' : 'none';
     // Beri jarak aman lebih rendah jika bukan di Dashboard (karena dock bawah hanya tampil di Dashboard)
@@ -971,6 +971,7 @@
     ensureTopbarNotifButton();
     layoutTopbarActions();
     renameSettingsNavToProfile();
+    ensureSidebarTelegramNav();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
     bindGlobalEvents();
@@ -986,6 +987,34 @@
       await initPinScreen();
       await refreshNotifications(false);
       startNotificationScheduler();
+    }
+  }
+
+
+  function ensureSidebarTelegramNav() {
+    const nav = document.getElementById('sidebar-nav');
+    if (!nav || nav.querySelector('button[data-page="telegram"]')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.page = 'telegram';
+    btn.innerHTML = `${TG_LOGO_SVG}<span>Catat via Telegram</span>`;
+    btn.style.display = 'flex';
+    btn.style.alignItems = 'center';
+    btn.style.gap = '9px';
+
+    btn.addEventListener('click', () => {
+      navigate('telegram');
+      document.querySelector('.sidebar')?.classList.remove('drawer-open');
+      document.getElementById('drawer-backdrop')?.classList.add('hidden');
+      syncScanDockVisibility();
+    });
+
+    const aiBtn = nav.querySelector('button[data-page="ai"]');
+    if (aiBtn && aiBtn.parentNode === nav) {
+      aiBtn.insertAdjacentElement('afterend', btn);
+    } else {
+      nav.appendChild(btn);
     }
   }
 
@@ -2367,6 +2396,7 @@
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
     renameSettingsNavToProfile();
+    ensureSidebarTelegramNav();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
     syncScanDockVisibility();
@@ -2481,18 +2511,26 @@
       .replace(/\n{3,}/g, '\n\n')
       .trim();
 
-    // Hapus basa-basi pembuka (slop) yang sering muncul dari LLM
+    // Anti-slop: hapus basa-basi pembuka khas LLM
     const slopOpeners = [
-      /^(tentu saja|tentu|baiklah|baik|halo|hai|dengan senang hati|sebagai asisten ai|sebagai model bahasa|berdasarkan pertanyaan anda|pertanyaan yang bagus)[,!:.!\s-]*/i,
-      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah)[:\s-]*/i
+      /^(tentu saja|tentu|baiklah|baik|halo|hai|oke|siap|dengan senang hati|sebagai asisten ai|sebagai model bahasa|berdasarkan pertanyaan anda|pertanyaan yang bagus|terima kasih telah bertanya)[,!:.!\s-]*/i,
+      /^(saya akan membantu|saya siap membantu|mari kita bahas|berikut adalah|berikut ini adalah|ini adalah|perlu diketahui bahwa|pada dasarnya|secara keseluruhan|dalam hal ini)[:\s-]*/i
     ];
-    for (const rx of slopOpeners) {
-      cleaned = cleaned.replace(rx, '').trim();
+    for (let pass = 0; pass < 2; pass++) {
+      for (const rx of slopOpeners) {
+        cleaned = cleaned.replace(rx, '').trim();
+      }
     }
 
-    // Hapus penutup klise yang tidak menambah informasi
+    // Anti-slop: hapus frasa robotik / filler di tengah kalimat
+    cleaned = cleaned
+      .replace(/\b(penting untuk diingat bahwa|perlu dicatat bahwa|tidak dapat dipungkiri bahwa|dengan kata lain,)\s*/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/ \n/g, '\n');
+
+    // Anti-slop: hapus penutup klise yang tidak menambah informasi
     const slopClosers = [
-      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan)[\s\S]*$/i
+      /\n*(semoga membantu|semoga bermanfaat|jika ada pertanyaan lain|jangan ragu untuk bertanya|apakah ada hal lain|kalau ada yang ingin ditanyakan|ada lagi yang bisa saya bantu|silakan beri tahu saya)[\s\S]*$/i
     ];
     for (const rx of slopClosers) {
       cleaned = cleaned.replace(rx, '').trim();
@@ -2600,6 +2638,7 @@
       budgets: 'Anggaran Bulanan',
       calendar: 'Kalender Keuangan',
       ai: 'Asisten Keuangan AI',
+      telegram: 'Catat via Telegram',
       reports: 'Laporan PDF',
       notification_detail: 'Detail Notifikasi',
       settings: 'Profil'
@@ -2607,6 +2646,7 @@
     document.getElementById('page-title').textContent = titles[page] || 'IAN Finance';
     layoutTopbarActions();
     renameSettingsNavToProfile();
+    ensureSidebarTelegramNav();
     await syncSidebarProfileDock();
     await ensureBottomCenterScanButton();
     syncScanDockVisibility();
@@ -2622,6 +2662,7 @@
       case 'budgets': await renderBudgets(); break;
       case 'calendar': await renderCalendar(); break;
       case 'ai': await renderAI(); break;
+      case 'telegram': await renderTelegramChat(); break;
       case 'reports': await renderReports(); break;
       case 'notification_detail': await renderNotificationDetailPage(); break;
       case 'settings': await renderSettings(); cleanupDuplicateUIElements(); break;
@@ -3483,6 +3524,274 @@
       await dbClearSafe('ai_history');
       aiChatHistory = [];
       drawChat();
+    });
+  }
+
+
+  /* ==================== 10B. CATAT VIA TELEGRAM (CHAT INTERAKTIF) ==================== */
+  function loadTelegramChatHistory() {
+    try {
+      const raw = localStorage.getItem(TG_CHAT_HISTORY_KEY);
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveTelegramChatHistory(list) {
+    try {
+      localStorage.setItem(TG_CHAT_HISTORY_KEY, JSON.stringify((list || []).slice(-60)));
+    } catch (_) {}
+  }
+
+  function parseQuickTelegramExpense(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return null;
+
+    // Deteksi jenis transaksi
+    const isIncome = /\b(gaji|pemasukan|masuk|dapat|bonus|tf masuk|transfer masuk|terima|jual)\b/i.test(clean);
+    const type = isIncome ? 'income' : 'expense';
+
+    // Ekstrak nominal (mendukung 15rb, 15k, 1.5jt, 25000, Rp 25.000)
+    let amount = 0;
+    const jtMatch = clean.match(/(\d+(?:[.,]\d+)?)\s*(?:jt|juta)\b/i);
+    const rbMatch = clean.match(/(\d+(?:[.,]\d+)?)\s*(?:rb|ribu|k)\b/i);
+    const rawNumMatch = clean.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,9})/i);
+
+    if (jtMatch) {
+      amount = Math.round(parseFloat(jtMatch[1].replace(',', '.')) * 1000000);
+    } else if (rbMatch) {
+      amount = Math.round(parseFloat(rbMatch[1].replace(',', '.')) * 1000);
+    } else if (rawNumMatch) {
+      amount = toIntRupiah(rawNumMatch[1].replace(/[.,]/g, ''));
+    }
+
+    if (amount < 500 || amount > 200000000) return null;
+
+    const category = resolveTelegramCategory(clean);
+    const note = sanitizeAIText(
+      clean
+        .replace(/(?:rp\.?\s*)?\d+(?:[.,]\d+)?\s*(?:jt|juta|rb|ribu|k)\b/gi, '')
+        .replace(/(?:rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+/gi, '')
+        .replace(/\b\d{4,9}\b/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    ) || category;
+
+    return {
+      type,
+      amount,
+      category,
+      note: note.slice(0, 64),
+      date: getTodayISO()
+    };
+  }
+
+  async function renderTelegramChat() {
+    const el = document.getElementById('page-content');
+    const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+    let history = loadTelegramChatHistory();
+
+    if (!history.length) {
+      history = [
+        {
+          id: uid('tgm'),
+          role: 'bot',
+          text: 'Kirim catatan pengeluaran/pemasukan langsung di sini (contoh: "jajan momoyo 15rb" atau "gaji 500rb") atau unggah foto struk dengan tombol gambar. Transaksi otomatis masuk ke IAN Finance.',
+          time: formatTimeWIB()
+        }
+      ];
+      saveTelegramChatHistory(history);
+    }
+
+    el.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+          <h3 style="margin:0; display:inline-flex; align-items:center; gap:7px;">
+            ${TG_LOGO_SVG}
+            <span>Catat via Telegram</span>
+            <span class="badge ${chatId ? 'badge-income' : 'badge-warn'}">${chatId ? 'Terhubung' : 'Lokal / Siap Sync'}</span>
+          </h3>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-info" id="tg-chat-sync">🔄 Sync</button>
+            <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="text-decoration:none;">✈️ Buka Bot</a>
+            <button type="button" class="btn btn-sm btn-danger" id="tg-chat-clear">Hapus</button>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+          <button type="button" class="btn btn-sm" data-tg-qp="makan siang 20rb">Makan siang 20rb</button>
+          <button type="button" class="btn btn-sm" data-tg-qp="jajan momoyo 15rb">Jajan momoyo 15rb</button>
+          <button type="button" class="btn btn-sm" data-tg-qp="isi bensin 25rb">Isi bensin 25rb</button>
+          <button type="button" class="btn btn-sm" data-tg-qp="beli kuota 50rb">Beli kuota 50rb</button>
+        </div>
+
+        <div class="chat-box" id="tg-chat-box" style="min-height:300px; max-height:420px; overflow-y:auto;"></div>
+
+        <form id="tg-chat-form" style="display:flex; gap:8px; align-items:center; margin-top:10px;">
+          <label class="btn btn-sm" title="Kirim Foto Struk / Gambar" style="cursor:pointer; flex-shrink:0; height:40px; display:inline-flex; align-items:center; justify-content:center; padding:0 11px;">
+            🖼️
+            <input type="file" id="tg-chat-image" accept="image/*" hidden />
+          </label>
+          <input id="tg-chat-input" placeholder="Ketik catatan (cth: kopi 18rb) atau kirim foto..." style="flex:1; min-width:0; padding:10px; border:2px solid var(--border); border-radius:12px; font-family:inherit; background:var(--input-bg); color:var(--text);" />
+          <button type="submit" class="btn btn-primary" id="tg-chat-send" style="flex-shrink:0;">Kirim</button>
+        </form>
+      </div>
+    `;
+
+    const drawChat = () => {
+      const box = document.getElementById('tg-chat-box');
+      if (!box) return;
+      box.innerHTML = history.map((m) => {
+        const cls = m.role === 'user' ? 'user' : 'model';
+        const imgHtml = m.imageDataUrl
+          ? `<img src="${m.imageDataUrl}" alt="Lampiran struk" style="max-width:210px; max-height:220px; border-radius:10px; border:2px solid var(--border); display:block; margin-bottom:6px;" />`
+          : '';
+        return `
+          <div class="chat-msg ${cls}">
+            ${imgHtml}
+            <div>${escHtml(m.text || '')}</div>
+            ${m.time ? `<div style="font-size:10px; opacity:0.68; margin-top:4px; text-align:right;">${escHtml(m.time)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    };
+    drawChat();
+
+    const pushMsg = (role, text, imageDataUrl = '') => {
+      history.push({
+        id: uid('tgm'),
+        role,
+        text: role === 'bot' ? sanitizeAIText(text) : String(text || ''),
+        imageDataUrl,
+        time: formatTimeWIB()
+      });
+      saveTelegramChatHistory(history);
+      drawChat();
+    };
+
+    const handleSendText = async (rawText) => {
+      const text = String(rawText || '').trim();
+      if (!text) return;
+      pushMsg('user', text);
+
+      if (IS_DEMO_MODE) {
+        const parsedDemo = parseQuickTelegramExpense(text);
+        if (parsedDemo) {
+          pushMsg('bot', `[Mode Demo] Terdeteksi ${parsedDemo.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}: ${parsedDemo.note} sebesar ${formatRp(parsedDemo.amount)} (${parsedDemo.category}). Tidak disimpan ke database.`);
+        } else {
+          pushMsg('bot', '[Mode Demo] Format belum terbaca. Coba tulis nominalnya, misalnya: "kopi susu 18rb".');
+        }
+        return;
+      }
+
+      const parsed = parseQuickTelegramExpense(text);
+      if (!parsed) {
+        pushMsg('bot', 'Nominal belum ketemu. Coba sertakan angka, misalnya: "makan siang 20rb" atau "gaji 500rb".');
+        return;
+      }
+
+      try {
+        const accounts = await dbGetAllSafe('accounts');
+        const defaultAcc = accounts[0];
+        if (!defaultAcc) {
+          pushMsg('bot', 'Belum ada akun/dompet aktif. Buat akun dulu di menu Akun & Dompet.');
+          return;
+        }
+        const cat = await ensureExpenseCategory(parsed.category);
+        const tx = {
+          id: uid('tg'),
+          type: parsed.type,
+          date: parsed.date,
+          amount: parsed.amount,
+          categoryId: cat?.id || null,
+          accountId: defaultAcc.id,
+          toAccountId: null,
+          note: `${parsed.note} (Telegram)`,
+          source: 'telegram',
+          createdAt: new Date().toISOString()
+        };
+        await dbPutSafe('transactions', tx);
+        await applyTxBalanceEffect(tx, false);
+        await refreshNotifications(false);
+        triggerSuccessFeedback(tx.type === 'income');
+
+        const label = tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran';
+        pushMsg('bot', `Tercatat sebagai ${label}:
+• Deskripsi: ${parsed.note}
+• Nominal: ${formatRp(tx.amount)}
+• Kategori: ${cat?.name || parsed.category}
+• Akun: ${defaultAcc.name}`);
+      } catch (err) {
+        pushMsg('bot', `Gagal menyimpan transaksi: ${err?.message || 'Terjadi kesalahan.'}`);
+      }
+    };
+
+    document.getElementById('tg-chat-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('tg-chat-input');
+      const txt = inp?.value || '';
+      if (inp) inp.value = '';
+      await handleSendText(txt);
+    });
+
+    document.querySelectorAll('[data-tg-qp]').forEach((btn) => {
+      btn.addEventListener('click', () => handleSendText(btn.dataset.tgQp));
+    });
+
+    document.getElementById('tg-chat-image')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      e.target.value = '';
+      try {
+        const dataUrl = await readImageAsCompressedDataUrl(file, 960, 0.88);
+        pushMsg('user', 'Mengirim foto struk...', dataUrl);
+
+        if (IS_DEMO_MODE) {
+          pushMsg('bot', '[Mode Demo] Foto diterima. OCR & auto-input dinonaktifkan di Mode Demo.');
+          return;
+        }
+
+        const [aiRes, localRes] = await Promise.all([
+          tryOcrReceiptWithAI(dataUrl),
+          tryOcrReceiptLocal(dataUrl)
+        ]);
+        const parsed = aiRes || localRes;
+        if (!parsed || toIntRupiah(parsed.amount) < 500) {
+          pushMsg('bot', 'Nominal pada gambar belum terbaca jelas. Coba ketik manual, misalnya: "belanja 35rb".');
+          return;
+        }
+
+        const ok = await saveScannedTransaction(parsed);
+        if (ok) {
+          pushMsg('bot', `Struk berhasil dicatat:
+• Deskripsi: ${parsed.note}
+• Nominal: ${formatRp(parsed.amount)}
+• Kategori: ${parsed.categoryHint || 'Struk Belanja'}`);
+        } else {
+          pushMsg('bot', 'Struk terbaca, tapi gagal disimpan ke database.');
+        }
+      } catch (err) {
+        pushMsg('bot', `Gagal membaca gambar: ${err?.message || 'Format tidak didukung.'}`);
+      }
+    });
+
+    document.getElementById('tg-chat-sync')?.addEventListener('click', async () => {
+      const count = await syncTelegramTransactions(false);
+      if (count > 0) {
+        pushMsg('bot', `Sync selesai: ${count} transaksi baru dari @IANFintechBot masuk ke IAN Finance.`);
+      } else {
+        pushMsg('bot', 'Belum ada transaksi baru di antrean Telegram.');
+      }
+    });
+
+    document.getElementById('tg-chat-clear')?.addEventListener('click', () => {
+      if (!confirm('Hapus riwayat chat Telegram lokal?')) return;
+      history = [];
+      saveTelegramChatHistory(history);
+      pushMsg('bot', 'Riwayat chat dibersihkan. Silakan kirim catatan atau foto struk baru.');
     });
   }
 
