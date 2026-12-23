@@ -10,6 +10,141 @@
   const APK_DOWNLOAD_URL = './ian-finance.apk';
   const APK_FILE_NAME = 'IAN-Finance.apk';
 
+  /* ==================== KONFIGURASI BOT TELEGRAM (@IANFintechBot) ==================== */
+  const TG_BOT_URL = 'https://t.me/IANFintechBot';
+  const TG_SYNC_BASE = 'https://ian-finance-apk.y4nnluweh.workers.dev/sync-transactions';
+  const TG_CHAT_KEY = 'ian_tg_chat_id';
+
+  const TG_CATEGORIES = [
+    'Belanja Harian',
+    'Cicilan / Utang',
+    'Sekolah / Pendidikan',
+    'Hiburan / Nongkrong',
+    'Jajan / Ngemil',
+    'Servis Kendaraan',
+    'Pulsa / Kuota / Wifi',
+    'Lainnya',
+    'Makan & Minum',
+    'Kesehatan / Obat',
+    'Tagihan / Listrik',
+    'Transportasi / Bensin'
+  ];
+
+  function convertDDMMYYYYToISO(ddmmyyyy) {
+    if (!ddmmyyyy || typeof ddmmyyyy !== 'string') return getTodayISO();
+    const s = ddmmyyyy.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const parts = s.split('/');
+    if (parts.length === 3) {
+      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    }
+    return getTodayISO();
+  }
+
+  function resolveTelegramCategory(rawCat) {
+    const clean = sanitizeAIText(rawCat || '').trim();
+    if (!clean) return 'Lainnya';
+    const exact = TG_CATEGORIES.find((c) => c.toLowerCase() === clean.toLowerCase());
+    if (exact) return exact;
+    const lower = clean.toLowerCase();
+    if (/momoyo|gacoan|es krim|boba|mixue|jajan|ngemil|snack|seblak|cilok|gorengan|cireng/.test(lower)) return 'Jajan / Ngemil';
+    if (/kuota|pulsa|wifi|indihome|paket data|telkomsel|axis|xl|tri|im3/.test(lower)) return 'Pulsa / Kuota / Wifi';
+    if (/makan|minum|nasi|warung|ayam|kopi|teh|soto|bakso|mie|warteg|geprek/.test(lower)) return 'Makan & Minum';
+    if (/bensin|pertalite|pertamax|solar|ojek|gojek|grab|maxim|parkir|angkot|tol/.test(lower)) return 'Transportasi / Bensin';
+    if (/servis|oli|ban|tambal|bengkel|motor/.test(lower)) return 'Servis Kendaraan';
+    if (/listrik|pln|token|air|pdam|tagihan|iuran|kos/.test(lower)) return 'Tagihan / Listrik';
+    if (/obat|apotek|dokter|klinik|vitamin|sakit|rs/.test(lower)) return 'Kesehatan / Obat';
+    if (/sekolah|buku|spp|print|fotokopi|alat tulis|pulpen|kuliah/.test(lower)) return 'Sekolah / Pendidikan';
+    if (/cicilan|utang|bayar utang|paylater|kredit|pinjam/.test(lower)) return 'Cicilan / Utang';
+    if (/nonton|bioskop|game|top up|nongkrong|cafe|hiburan|netflix|spotify/.test(lower)) return 'Hiburan / Nongkrong';
+    if (/belanja|sabun|shampoo|beras|minyak|indomaret|alfamart|pasar|skincare/.test(lower)) return 'Belanja Harian';
+    return 'Lainnya';
+  }
+
+  async function syncTelegramTransactions(silent = true, statusEl = null) {
+    if (IS_DEMO_MODE) {
+      if (!silent && statusEl) statusEl.textContent = 'Sync Telegram dinonaktifkan di Mode Demo.';
+      return 0;
+    }
+    const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+    if (!chatId) {
+      if (!silent && statusEl) statusEl.textContent = 'Masukkan Kode Sync Telegram terlebih dahulu.';
+      return 0;
+    }
+
+    try {
+      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const list = await res.json();
+
+      if (!Array.isArray(list) || list.length === 0) {
+        if (!silent && statusEl) statusEl.textContent = 'Belum ada transaksi baru dari Telegram.';
+        return 0;
+      }
+
+      const [existingTxs, accounts] = await Promise.all([
+        dbGetAllSafe('transactions'),
+        dbGetAllSafe('accounts')
+      ]);
+      const existingIds = new Set(existingTxs.map((t) => t.id));
+      const defaultAcc = accounts[0] || null;
+      let addedCount = 0;
+
+      for (const rawTx of list) {
+        const txId = rawTx?.id || uid('tg');
+        if (existingIds.has(txId)) continue;
+
+        const amt = toIntRupiah(rawTx?.amount);
+        if (amt <= 0) continue;
+
+        const categoryName = resolveTelegramCategory(rawTx?.category);
+        const cat = await ensureExpenseCategory(categoryName);
+        const cleanTitle = sanitizeAIText(rawTx?.title || rawTx?.note || categoryName).slice(0, 64);
+
+        const tx = {
+          id: txId,
+          type: rawTx?.type === 'income' ? 'income' : 'expense',
+          date: convertDDMMYYYYToISO(rawTx?.date),
+          amount: amt,
+          categoryId: cat?.id || null,
+          accountId: defaultAcc ? defaultAcc.id : null,
+          toAccountId: null,
+          note: `${cleanTitle} (Telegram)`,
+          source: 'telegram',
+          createdAt: new Date().toISOString()
+        };
+
+        await dbPutSafe('transactions', tx);
+        if (defaultAcc) await applyTxBalanceEffect(tx, false);
+        existingIds.add(txId);
+        addedCount += 1;
+      }
+
+      // Hapus antrean di server Cloudflare KV setelah sukses tersimpan di IndexedDB
+      await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, { method: 'DELETE' });
+
+      if (addedCount > 0) {
+        await refreshNotifications(false);
+        triggerSuccessFeedback(false);
+        showToast(`${addedCount} transaksi dari @IANFintechBot berhasil dicatat!`, 'success');
+        if (!silent && statusEl) {
+          statusEl.textContent = `Berhasil menyinkronkan ${addedCount} transaksi dari @IANFintechBot!`;
+        }
+        if (currentPage === 'dashboard' || currentPage === 'transactions') {
+          navigate(currentPage);
+        }
+      } else if (!silent && statusEl) {
+        statusEl.textContent = 'Semua transaksi Telegram sudah tersinkronisasi.';
+      }
+      return addedCount;
+    } catch (err) {
+      if (!silent && statusEl) {
+        statusEl.textContent = `Gagal sync Telegram: ${err?.message || 'Periksa koneksi internet.'}`;
+      }
+      return 0;
+    }
+  }
+
   let deferredInstallPrompt = null;
 
   function isRunningInsideApkOrStandalone() {
@@ -2044,6 +2179,7 @@
     resetIdleTimer();
     await navigate(currentPage);
     refreshNotifications(false).catch(() => {});
+    syncTelegramTransactions(true).catch(() => {});
   }
 
   /* ==================== GLOBAL EVENTS ==================== */
@@ -3579,13 +3715,32 @@
           <h3 style="margin:0 0 10px;">Backend Gemini AI (Cloudflare Worker)</h3>
           <div class="field" style="margin-bottom:8px;">
             <label>URL Endpoint Worker</label>
-            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="[https://nama-worker.workers.dev](https://nama-worker.workers.dev)" />
+            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="https://nama-worker.workers.dev" />
           </div>
           <div style="display:flex; gap:8px; margin-bottom:8px;">
             <button class="btn btn-primary btn-sm" id="btn-save-ai">Simpan</button>
             <button class="btn btn-info btn-sm" id="btn-test-ai">Uji Koneksi</button>
           </div>
           <div id="ai-status" style="font-size:12.5px; font-weight:700;">Status: ${IS_DEMO_MODE ? 'Dinonaktifkan di Mode Demo' : 'Belum diuji'}</div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <h3 style="margin:0;">Bot Telegram Sync</h3>
+            <span class="badge ${localStorage.getItem(TG_CHAT_KEY) ? 'badge-income' : 'badge-warn'}">${localStorage.getItem(TG_CHAT_KEY) ? 'Terhubung' : 'Belum Diatur'}</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
+            Ketik pengeluaran cepat di <b>@IANFintechBot</b> (contoh: <i>jajan momoyo 15rb</i>), lalu otomatis masuk ke IAN Finance.
+          </div>
+          <div class="field" style="margin-bottom:8px;">
+            <label>Kode Sync Telegram (ketik /start di bot)</label>
+            <input id="set-tg-chat-id" value="${escHtml((localStorage.getItem(TG_CHAT_KEY) || '').trim())}" placeholder="Contoh: 123456789" />
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync-tg">Simpan & Sync</button>
+            <a href="${TG_BOT_URL}" target="_blank" rel="noopener" class="btn btn-info btn-sm" style="text-decoration:none;">Buka @IANFintechBot</a>
+          </div>
+          <div id="tg-sync-status" style="font-size:12px; font-weight:700; color:var(--text-muted);"></div>
         </div>
 
         <div class="card">
@@ -3683,6 +3838,20 @@
       statusEl.textContent = res.ok ? `✅ Connected (${res.model})` : `❌ Gagal: ${res.error}`;
       statusEl.style.color = res.ok ? 'var(--income)' : 'var(--expense)';
     });
+    document.getElementById('btn-save-sync-tg')?.addEventListener('click', async () => {
+      if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): sync Telegram dinonaktifkan.');
+      const val = (document.getElementById('set-tg-chat-id')?.value || '').trim();
+      const statusEl = document.getElementById('tg-sync-status');
+      localStorage.setItem(TG_CHAT_KEY, val);
+      if (!val) {
+        if (statusEl) statusEl.textContent = 'Kode Sync Telegram dihapus.';
+        showToast('Kode Sync Telegram dihapus.', 'info');
+        return;
+      }
+      if (statusEl) statusEl.textContent = 'Menyinkronkan transaksi dari Telegram...';
+      await syncTelegramTransactions(false, statusEl);
+    });
+
     document.getElementById('pin-change-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (IS_DEMO_MODE) return blockDemoWrite('Mode Demo (Read-Only): tidak dapat mengubah PIN.');
