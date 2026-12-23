@@ -1271,15 +1271,32 @@
         });
       }
 
+      let isApplyingGuard = false;
+      let obsTimer = null;
+
+      function runGuardSafe(doc) {
+        if (isApplyingGuard || !doc || !doc.body) return;
+        isApplyingGuard = true;
+        try {
+          applyReadOnlyToDemo(doc);
+        } catch (_) {
+        } finally {
+          isApplyingGuard = false;
+        }
+      }
+
       function attachObserver() {
         try {
           const doc = frame.contentDocument || frame.contentWindow?.document;
           if (!doc || !doc.body) return;
-          applyReadOnlyToDemo(doc);
+          runGuardSafe(doc);
 
           if (!doc.body.dataset.ianDemoObs) {
             doc.body.dataset.ianDemoObs = "1";
-            const obs = new MutationObserver(() => applyReadOnlyToDemo(doc));
+            const obs = new MutationObserver(() => {
+              clearTimeout(obsTimer);
+              obsTimer = setTimeout(() => runGuardSafe(doc), 120);
+            });
             obs.observe(doc.body, { childList: true, subtree: true });
           }
         } catch (_) {}
@@ -1287,7 +1304,7 @@
 
       frame.addEventListener("load", attachObserver);
       attachObserver();
-      setInterval(attachObserver, 800);
+      setInterval(attachObserver, 1500);
     }
 
     updateStatusClock();
