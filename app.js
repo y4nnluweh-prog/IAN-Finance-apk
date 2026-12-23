@@ -5,6 +5,47 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
+  /* ==================== SESSION PIN (STAY UNLOCKED SAAT REFRESH) ==================== */
+  const SESSION_UNLOCK_KEY = 'ian_session_unlocked_v1';
+  const SESSION_PAGE_KEY = 'ian_session_page_v1';
+
+  function isSessionUnlocked() {
+    try {
+      return sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setSessionUnlocked(val) {
+    try {
+      if (val) {
+        sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
+      } else {
+        sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+      }
+    } catch (_) {}
+  }
+
+  function getSavedSessionPage() {
+    try {
+      const p = sessionStorage.getItem(SESSION_PAGE_KEY);
+      const valid = ['dashboard','transactions','accounts','installments','vehicles','savings','debts','budgets','calendar','ai','reports','settings'];
+      return (p && valid.includes(p)) ? p : 'dashboard';
+    } catch (_) {
+      return 'dashboard';
+    }
+  }
+
+  function saveSessionPage(page) {
+    try {
+      if (page && page !== 'notification_detail') {
+        sessionStorage.setItem(SESSION_PAGE_KEY, page);
+      }
+    } catch (_) {}
+  }
+
+
   /* ==================== KONFIGURASI INSTALL STANDALONE (PWA / APK) & BLOKIR LIVE DEMO ==================== */
   // Opsional: jika suatu saat Anda meng-upload file .apk asli ke GitHub Releases / hosting, isi URL-nya di sini
   const APK_DOWNLOAD_URL = './ian-finance.apk';
@@ -934,8 +975,13 @@
     await ensureBottomCenterScanButton();
     bindGlobalEvents();
 
-    if (IS_DEMO_MODE) {
+    if (IS_DEMO_MODE || isSessionUnlocked()) {
+      currentPage = IS_DEMO_MODE ? 'dashboard' : getSavedSessionPage();
       await unlockApp();
+      if (!IS_DEMO_MODE) {
+        await refreshNotifications(false);
+        startNotificationScheduler();
+      }
     } else {
       await initPinScreen();
       await refreshNotifications(false);
@@ -2257,6 +2303,7 @@
       blockDemoWrite('Mode Demo aktif (Read-Only).');
       return;
     }
+    setSessionUnlocked(false);
     stopCameraStream();
     stopDashboardClock();
     initPinScreen();
@@ -2315,6 +2362,7 @@
   }
 
   async function unlockApp() {
+    if (!IS_DEMO_MODE) setSessionUnlocked(true);
     document.getElementById('pin-screen').classList.add('hidden');
     document.getElementById('app').classList.remove('hidden');
     layoutTopbarActions();
@@ -2529,6 +2577,7 @@
 
   async function navigate(page, payload = null) {
     currentPage = page;
+    saveSessionPage(page);
     if (page === 'notification_detail' && payload?.notifItem) {
       activeNotificationDetail = payload.notifItem;
     }
