@@ -4509,11 +4509,11 @@
             <span id="tg-status-badge" class="badge ${(localStorage.getItem(TG_CHAT_KEY) || '').trim() ? 'badge-income' : 'badge-warn'}">${(localStorage.getItem(TG_CHAT_KEY) || '').trim() ? 'Terhubung' : 'Belum Terhubung'}</span>
           </div>
           <div style="font-size:12.5px; color:var(--text-muted); margin-bottom:8px;">
-            Ketik pengeluaran cepat di <b>@IANFintechBot</b> (contoh: <i>jajan momoyo 15rb</i>), lalu otomatis masuk ke IAN Finance.
+            Hubungkan Telegram menggunakan kode aktivasi untuk mencatat pengeluaran melalui pesan dan memindai struk belanja secara otomatis dengan bantuan AI.
           </div>
           <div class="field" style="margin-bottom:8px;">
             <label>kode aktivasi telegram</label>
-            <input id="set-tg-chat-id" value="${escHtml((localStorage.getItem(TG_CHAT_KEY) || '').trim())}" placeholder="Contoh: 7334836777" />
+            <input id="set-tg-chat-id" value="${escHtml((localStorage.getItem(TG_CHAT_KEY) || '').trim())}" placeholder="Hubungkan dengan kode dari bot" />
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
             <button type="button" class="btn btn-primary btn-sm" id="btn-save-sync-tg">💾 Simpan Koneksi</button>
