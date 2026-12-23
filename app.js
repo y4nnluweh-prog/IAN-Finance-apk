@@ -600,15 +600,30 @@
       document.head.appendChild(fixStyle);
     }
 
+    const isEmbeddedDemo = (() => {
+      try {
+        return window.self !== window.top;
+      } catch (_) {
+        return true;
+      }
+    })();
+
     const bar = document.createElement('div');
     bar.id = 'ian-demo-banner';
     bar.style.cssText =
       'position:fixed;top:0;left:0;right:0;z-index:2500;background:#fff1b8;color:#1e1b2e;' +
       'border-bottom:2.5px solid #1e1b2e;padding:6px 12px;display:flex;align-items:center;' +
       'justify-content:space-between;gap:8px;font-size:11.5px;font-weight:800;';
-    bar.innerHTML =
-      '<span>DEMO MODE</span>' +
-      '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
+
+    if (isEmbeddedDemo) {
+      bar.innerHTML =
+        '<span>DEMO MODE</span>' +
+        '<span style="background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:8px;padding:3px 9px;font-size:11px;font-weight:800;white-space:nowrap;">Read-Only</span>';
+    } else {
+      bar.innerHTML =
+        '<span>DEMO MODE • READ ONLY</span>' +
+        '<a href="https://y4nnluweh-prog.github.io/IAN-Finance-apk/demo.html" target="_top" style="display:inline-flex;align-items:center;gap:4px;background:#fffdf7;color:#1e1b2e;border:2px solid #1e1b2e;border-radius:999px;padding:3px 10px;font-size:10.5px;font-weight:800;text-decoration:none;white-space:nowrap;">Kembali ke Demo Live Utama</a>';
+    }
     document.body.prepend(bar);
     document.body.style.paddingTop = '36px';
   }
@@ -3787,7 +3802,28 @@
     let history = loadTelegramChatHistory();
     let botButtons = loadTelegramButtons();
 
-    if (!history.length) {
+    if (IS_DEMO_MODE) {
+      history = [
+        {
+          id: 'demo-tgm-1',
+          role: 'bot',
+          text: 'Halo! Bot IAN Finance Sync (Demo) siap dipakai. Kirim catatan cepat seperti "kopi 18rb" atau foto struk belanja.',
+          time: '15.45 WIB'
+        },
+        {
+          id: 'demo-tgm-2',
+          role: 'user',
+          text: 'Makan siang ayam geprek 22rb',
+          time: '15.46 WIB'
+        },
+        {
+          id: 'demo-tgm-3',
+          role: 'bot',
+          text: 'Tercatat (Simulasi Demo)\n• Pengeluaran: Rp22.000\n• Kategori: Makan & Minum\n• Status: Masuk antrean sync lokal.',
+          time: '15.46 WIB'
+        }
+      ];
+    } else if (!history.length) {
       history = [
         {
           id: uid('tgm'),
