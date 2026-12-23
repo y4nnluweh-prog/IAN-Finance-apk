@@ -2418,10 +2418,22 @@
 
   /* ==================== GLOBAL EVENTS ==================== */
   function bindGlobalEvents() {
-    document.getElementById('pin-keypad').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-key]');
-      if (btn) handlePinKey(btn.dataset.key);
-    });
+    const pinKeypad = document.getElementById('pin-keypad');
+    if (pinKeypad) {
+      pinKeypad.addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const rawKey = (btn.dataset.key || btn.dataset.num || btn.dataset.val || '').trim();
+        const txt = (btn.textContent || '').trim().toLowerCase();
+        let key = rawKey;
+        if (!key) {
+          if (/^[0-9]$/.test(txt)) key = txt;
+          else if (txt === 'hapus' || txt === 'clear') key = 'clear';
+          else key = 'back';
+        }
+        handlePinKey(key);
+      });
+    }
 
     ['click', 'keydown', 'touchstart'].forEach((ev) =>
       document.addEventListener(ev, resetIdleTimer, { passive: true })
@@ -3901,10 +3913,7 @@
       }
       if (action === 'guide') {
         pushMsg('user', label || '❓ Panduan Catat');
-        pushMsg('bot', 'Format cepat yang didukung:
-• Pengeluaran: "makan siang 20rb", "bensin 25000", "kuota 50k"
-• Pemasukan: "gaji 2jt", "bonus 150rb"
-• Struk: kirim foto langsung lewat tombol gambar.');
+        pushMsg('bot', 'Format cepat yang didukung:\n• Pengeluaran: "makan siang 20rb", "bensin 25000", "kuota 50k"\n• Pemasukan: "gaji 2jt", "bonus 150rb"\n• Struk: kirim foto langsung lewat tombol gambar.');
         return;
       }
       if (action === 'clear_queue') {
