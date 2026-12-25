@@ -1,35 +1,35 @@
 /**
-- IAN Finance — Cloudflare Worker Gemini API Proxy + Telegram Bot Multi-User Sync
-- (Fixed + Fast + App Knowledge + Anti-Slop + 12 Kategori Otomatis + Menu Button + Menu Owner + Scan Struk Foto Telegram)
-- + KV Compatibility (IAN_TX_QUEUE & TX_QUEUE) + R2 MEDIA_BUCKET + Supabase Integration
+ * IAN Finance — Cloudflare Worker Gemini API Proxy + Telegram Bot Multi-User Sync
+ * (Fixed + Fast + App Knowledge + Anti-Slop + 12 Kategori Otomatis + Menu Button + Menu Owner + Scan Struk Foto Telegram)
+ * + KV Compatibility (IAN_TX_QUEUE & TX_QUEUE) + R2 MEDIA_BUCKET + Supabase Integration
  *
-- Mendukung:
-- 1. Chat Asisten Keuangan AI ({ message, context, history, systemInstruction })
-- 2. Scan Struk Otomatis / OCR via Web/APK ({ prompt, imageBase64, mimeType })
-- 3. Webhook Bot Telegram Multi-User (POST /telegram-webhook)
--    - Catat pengeluaran teks cepat (regex + fallback Gemini AI ketat)
--    - Scan struk otomatis langsung dari foto / dokumen gambar di Telegram
--    - Menu Button interaktif (Inline Keyboard + Reply Keyboard)
--    - Menu Owner khusus admin/pemilik bot
-- 4. Sync Antrean Transaksi Telegram (GET & DELETE /sync-transactions?chat_id=...)
-- 5. R2 Media Bucket (GET & PUT /media/<key> + mirror antrean Telegram)
-- 6. Supabase Config & Audit Log (GET /supabase/config, POST /supabase/audit)
+ * Mendukung:
+ * 1. Chat Asisten Keuangan AI ({ message, context, history, systemInstruction })
+ * 2. Scan Struk Otomatis / OCR via Web/APK ({ prompt, imageBase64, mimeType })
+ * 3. Webhook Bot Telegram Multi-User (POST /telegram-webhook)
+ *    - Catat pengeluaran teks cepat (regex + fallback Gemini AI ketat)
+ *    - Scan struk otomatis langsung dari foto / dokumen gambar di Telegram
+ *    - Menu Button interaktif (Inline Keyboard + Reply Keyboard)
+ *    - Menu Owner khusus admin/pemilik bot
+ * 4. Sync Antrean Transaksi Telegram (GET & DELETE /sync-transactions?chat_id=...)
+ * 5. R2 Media Bucket (GET & PUT /media/<key> + mirror antrean Telegram)
+ * 6. Supabase Config & Audit Log (GET /supabase/config, POST /supabase/audit)
  *
-- Secret di Cloudflare Dashboard:
-- - GEMINI_API_KEY           : API key dari Google AI Studio
-- - TELEGRAM_BOT_TOKEN       : Token bot dari @BotFather
-- - SUPABASE_PUBLISHABLE_KEY : Publishable key Supabase (encrypted secret)
-- - SUPABASE_SECRET_KEY      : Secret key Supabase (encrypted secret)
+ * Secret di Cloudflare Dashboard:
+ * - GEMINI_API_KEY           : API key dari Google AI Studio
+ * - TELEGRAM_BOT_TOKEN       : Token bot dari @BotFather
+ * - SUPABASE_PUBLISHABLE_KEY : Publishable key Supabase (encrypted secret)
+ * - SUPABASE_SECRET_KEY      : Secret key Supabase (encrypted secret)
  *
-- Variable / Env Var di Cloudflare Dashboard:
-- - GEMINI_MODEL             : default "gemini-3.5-flash-lite" (atau "gemini-2.5-flash")
-- - OWNER_CHAT_ID            : Chat ID Telegram pemilik bot untuk akses Menu Owner
-- - SUPABASE_URL             : https://upjicnmialtsnptbwhyy.supabase.co
-- - SUPABASE_JWKS_URL        : https://upjicnmialtsnptbwhyy.supabase.co/auth/v1/.well-known/jwks.json
+ * Variable / Env Var di Cloudflare Dashboard:
+ * - GEMINI_MODEL             : default "gemini-2.5-flash" (atau override via env)
+ * - OWNER_CHAT_ID            : Chat ID Telegram pemilik bot untuk akses Menu Owner
+ * - SUPABASE_URL             : https://upjicnmialtsnptbwhyy.supabase.co
+ * - SUPABASE_JWKS_URL        : https://upjicnmialtsnptbwhyy.supabase.co/auth/v1/.well-known/jwks.json
  *
-- Bindings di Cloudflare Dashboard:
-- - KV Namespace : IAN_TX_QUEUE (ian-finance-apk-tx-queue) [kompatibel juga dengan TX_QUEUE]
-- - R2 Bucket    : MEDIA_BUCKET (ian-finance-apk-media-r2)
+ * Bindings di Cloudflare Dashboard:
+ * - KV Namespace : IAN_TX_QUEUE (ian-finance-apk-tx-queue) [kompatibel juga dengan TX_QUEUE]
+ * - R2 Bucket    : MEDIA_BUCKET (ian-finance-apk-media-r2)
  */
 
 const CORS_HEADERS = {
@@ -180,7 +180,6 @@ function sanitizeSlopOutput(raw, isJsonMode = false) {
     cleaned = cleaned.replace(rx, '').trim();
   }
 
-  // Penghalus frasa AI yang terlalu baku / kaku agar lebih natural
   const stiffReplacements = [
     [/\bharuslah\b/gi, 'sebaiknya'],
     [/\bhendaklah\b/gi, 'sebaiknya'],
@@ -188,14 +187,13 @@ function sanitizeSlopOutput(raw, isJsonMode = false) {
     [/\bdalam rangka untuk\b/gi, 'untuk'],
     [/\bsehubungan dengan hal tersebut\b/gi, 'terkait hal itu'],
     [/\bdengan demikian,?\s*/gi, ''],
-    [/\bolehs sebab itu\b/gi, 'karena itu'],
+    [/\boleh sebab itu\b/gi, 'karena itu'],
     [/\boleh karena itu\b/gi, 'karena itu']
   ];
   for (const [rx, rep] of stiffReplacements) {
     cleaned = cleaned.replace(rx, rep);
   }
 
-  // Deduplikasi baris berulang (anti-loop / anti-halusinasi)
   const lines = cleaned.split('\n');
   const seen = new Set();
   const deduped = [];
@@ -231,6 +229,16 @@ function buildSafeHistoryContents(history) {
   return safe;
 }
 
+function getModelCandidates(primaryModel) {
+  const list = [
+    String(primaryModel || '').trim(),
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash'
+  ].filter(Boolean);
+  return [...new Set(list)];
+}
+
 async function callGemini(endpoint, bodyObj, timeoutMs = 15000) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -246,6 +254,41 @@ async function callGemini(endpoint, bodyObj, timeoutMs = 15000) {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+async function callGeminiWithFallback(primaryModel, apiKey, bodyObj, timeoutMs = 15000) {
+  const candidates = getModelCandidates(primaryModel);
+  let lastResult = null;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const currentModel = candidates[i];
+    const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(currentModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const clonedBody = structuredClone(bodyObj);
+
+    let { upstream, data } = await callGemini(endpoint, clonedBody, timeoutMs);
+
+    if (!upstream.ok && upstream.status === 400 && clonedBody?.generationConfig?.responseMimeType) {
+      delete clonedBody.generationConfig.responseMimeType;
+      ({ upstream, data } = await callGemini(endpoint, clonedBody, timeoutMs));
+    }
+
+    lastResult = { upstream, data, modelUsed: currentModel };
+
+    if (upstream.ok) {
+      return lastResult;
+    }
+
+    // Fallback ke model cadangan hanya jika model tidak ditemukan / tidak didukung (404/400)
+    const isModelNotFound = upstream.status === 404 || (
+      upstream.status === 400 &&
+      /model|not found|unsupported/i.test(String(data?.error?.message || ''))
+    );
+    if (!isModelNotFound) {
+      return lastResult;
+    }
+  }
+
+  return lastResult;
 }
 
 function getJakartaDateString() {
@@ -349,7 +392,7 @@ async function answerCallbackQuery(token, callbackQueryId, text = '') {
   });
 }
 
-function getMainReplyKeyboard(isOwner = false) {
+function getMainReplyKeyboard() {
   const rows = [
     [{ text: '🔑 Kode Sync Saya' }, { text: '📊 Cek Antrean' }],
     [{ text: '💸 Catat Cepat' }, { text: '🧾 Cara Scan Struk' }],
@@ -566,12 +609,10 @@ function parseQuickTransaction(text) {
   };
 }
 
-// Fallback AI ketat untuk mem-parsing pesan Telegram yang tidak masuk regex
 async function parseTelegramWithAI(text, env, model) {
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey.length < 10) return null;
 
-  const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const sysPrompt = [
     'Kamu adalah parser transaksi pengeluaran untuk aplikasi IAN Finance.',
     'ATURAN KETAT (ANTI-SLOP / ANTI-NGACOR):',
@@ -592,13 +633,9 @@ async function parseTelegramWithAI(text, env, model) {
   };
 
   try {
-    let { upstream, data } = await callGemini(endpoint, body, 8000);
-    if (!upstream.ok && upstream.status === 400 && body.generationConfig.responseMimeType) {
-      delete body.generationConfig.responseMimeType;
-      ({ upstream, data } = await callGemini(endpoint, body, 8000));
-    }
-    if (!upstream.ok) return null;
-    const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+    const res = await callGeminiWithFallback(model, apiKey, body, 8000);
+    if (!res?.upstream?.ok) return null;
+    const raw = res.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
     const cleaned = sanitizeSlopOutput(raw, true);
     const parsed = JSON.parse(cleaned);
     const validCat = normalizeCategory(parsed.category);
@@ -618,14 +655,12 @@ async function parseTelegramWithAI(text, env, model) {
   }
 }
 
-// OCR Struk Foto di Telegram via Gemini Vision (Anti-Slop + 12 Kategori Resmi)
 async function scanReceiptImageWithAI(base64, mimeType, caption, env, model) {
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (!apiKey || apiKey.length < 10) {
     throw new Error('GEMINI_API_KEY belum diset di Cloudflare Secrets.');
   }
 
-  const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const sysPrompt = [
     'Kamu adalah OCR Struk Belanja untuk aplikasi IAN Finance.',
     'ATURAN ANTI-SLOP (WAJIB):',
@@ -663,16 +698,12 @@ async function scanReceiptImageWithAI(base64, mimeType, caption, env, model) {
     }
   };
 
-  let { upstream, data } = await callGemini(endpoint, body, 15000);
-  if (!upstream.ok && upstream.status === 400 && body.generationConfig.responseMimeType) {
-    delete body.generationConfig.responseMimeType;
-    ({ upstream, data } = await callGemini(endpoint, body, 15000));
-  }
-  if (!upstream.ok) {
-    throw new Error(data?.error?.message || `Gemini OCR error (HTTP ${upstream.status})`);
+  const res = await callGeminiWithFallback(model, apiKey, body, 15000);
+  if (!res?.upstream?.ok) {
+    throw new Error(res?.data?.error?.message || `Gemini OCR error (HTTP ${res?.upstream?.status || 502})`);
   }
 
-  const raw = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+  const raw = res.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
   const cleaned = sanitizeSlopOutput(raw, true);
   const parsed = JSON.parse(cleaned);
   const amount = Number(parsed.amount) > 0 ? Math.round(Number(parsed.amount)) : 0;
@@ -708,7 +739,6 @@ async function handleMenuAction(action, chatId, env, model, messageId = null) {
     return;
   }
 
-  // ===== HUB 1: CATAT & SCAN =====
   if (action === 'hub_catat') {
     await respond(
       `💸 <b>Menu Catat &amp; Scan Transaksi</b>\n\n` +
@@ -743,7 +773,6 @@ async function handleMenuAction(action, chatId, env, model, messageId = null) {
     return;
   }
 
-  // ===== HUB 2: ANTREAN & STATISTIK =====
   if (action === 'hub_queue') {
     const raw = kv ? await kv.get(kvKey) : null;
     const list = raw ? JSON.parse(raw) : [];
@@ -834,7 +863,6 @@ async function handleMenuAction(action, chatId, env, model, messageId = null) {
     return;
   }
 
-  // ===== HUB 3: TANYA AI, TIPS & KALKULATOR =====
   if (action === 'hub_ai') {
     await respond(
       `🤖 <b>Asisten AI &amp; Alat Bantu Keuangan</b>\n\n` +
@@ -900,7 +928,6 @@ async function handleMenuAction(action, chatId, env, model, messageId = null) {
     return;
   }
 
-  // ===== HUB 4: FITUR & AKSES APLIKASI =====
   if (action === 'hub_app') {
     await respond(
       `📱 <b>Akses Langsung Aplikasi IAN Finance</b>\n\n` +
@@ -917,7 +944,6 @@ async function handleMenuAction(action, chatId, env, model, messageId = null) {
     return;
   }
 
-  // ===== HUB 5: PANDUAN & TIPS =====
   if (action === 'hub_help') {
     await respond(
       `❓ <b>Pusat Panduan &amp; Bantuan</b>\n\n` +
@@ -1125,7 +1151,7 @@ export default {
     }
 
     const url = new URL(request.url);
-    const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+    const model = (env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
     const kv = getKvBinding(env);
 
     // ===== 1. HEALTH CHECK =====
@@ -1227,7 +1253,6 @@ export default {
       try {
         const update = await request.json();
 
-        // Handle tombol Inline Keyboard
         if (update?.callback_query) {
           const cq = update.callback_query;
           const chatId = String(cq?.message?.chat?.id || cq?.from?.id || '');
@@ -1248,7 +1273,6 @@ export default {
         const chatId = String(message.chat.id);
         const owner = isOwnerChat(chatId, env);
 
-        // Handle Scan Struk dari FOTO atau DOKUMEN GAMBAR di Telegram
         const photoArr = Array.isArray(message.photo) ? message.photo : [];
         const isImageDoc = Boolean(message.document && /^image\//i.test(message.document.mime_type || ''));
         if (photoArr.length > 0 || isImageDoc) {
@@ -1258,7 +1282,7 @@ export default {
           await sendTelegramMessage(
             env.TELEGRAM_BOT_TOKEN,
             chatId,
-            `🔎 Sedang membaca struk belanja... Mohon tunggu sebentar.`
+            '🔎 Sedang membaca struk belanja... Mohon tunggu sebentar.'
           );
 
           try {
@@ -1269,8 +1293,8 @@ export default {
               await sendTelegramMessage(
                 env.TELEGRAM_BOT_TOKEN,
                 chatId,
-                `⚠️ Nominal total pada struk belum terbaca jelas. Coba foto ulang di tempat terang atau catat manual (contoh: <code>belanja 25rb</code>).`,
-                getMainInlineKeyboard(owner)
+                '⚠️ Nominal total pada struk belum terbaca jelas. Coba foto ulang di tempat terang atau catat manual (contoh: <code>belanja 25rb</code>).',
+                getMainInlineKeyboard()
               );
               return new Response('OK', { status: 200 });
             }
@@ -1286,20 +1310,20 @@ export default {
             await sendTelegramMessage(
               env.TELEGRAM_BOT_TOKEN,
               chatId,
-              `✅ <b>Struk Berhasil Discan & Dicatat!</b>\n\n` +
+              `✅ <b>Struk Berhasil Discan &amp; Dicatat!</b>\n\n` +
               `• <b>Toko/Item:</b> ${escapeHtml(tx.title)}\n` +
               `• <b>Nominal:</b> Rp${rupiah}\n` +
               `• <b>Kategori:</b> ${escapeHtml(tx.category)}\n` +
               `• <b>Tanggal:</b> ${escapeHtml(tx.date)}\n\n` +
               `Siap disinkronkan ke aplikasi IAN Finance!`,
-              getMainInlineKeyboard(owner)
+              getMainInlineKeyboard()
             );
           } catch (err) {
             await sendTelegramMessage(
               env.TELEGRAM_BOT_TOKEN,
               chatId,
               `❌ Gagal membaca struk: ${escapeHtml(err?.message || 'Terjadi kesalahan.')}`,
-              getMainInlineKeyboard(owner)
+              getMainInlineKeyboard()
             );
           }
           return new Response('OK', { status: 200 });
@@ -1311,7 +1335,6 @@ export default {
 
         const text = message.text.trim();
 
-        // Command & tombol Menu Reply Keyboard
         if (text === '/start' || text === '/menu') {
           await sendTelegramMessage(
             env.TELEGRAM_BOT_TOKEN,
@@ -1320,7 +1343,7 @@ export default {
             `<b>Kode Aktivasi Telegram Anda:</b> <code>${chatId}</code>\n\n` +
             `Masukkan kode di atas ke menu <b>Profil → Telegram Ai Sync</b> di aplikasi IAN Finance.\n` +
             `Anda bisa langsung mengetik pengeluaran atau mengirim <b>foto struk belanja</b>!`,
-            getMainReplyKeyboard(owner)
+            getMainReplyKeyboard()
           );
           await sendTelegramMessage(
             env.TELEGRAM_BOT_TOKEN,
@@ -1383,19 +1406,18 @@ export default {
             return new Response('OK', { status: 200 });
           }
           try {
-            const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
             const sys = [
               'Kamu adalah asisten keuangan di bot Telegram IAN Finance.',
               'Gunakan Bahasa Indonesia yang santai, ramah, jelas, dan tidak kaku seperti robot.',
               'Jangan pakai basa-basi pembuka/penutup. Jawab langsung ke inti dalam 2-5 kalimat atau poin singkat.',
               APP_KNOWLEDGE
             ].join('\n');
-            const { upstream, data } = await callGemini(endpoint, {
+            const res = await callGeminiWithFallback(model, apiKey, {
               systemInstruction: { parts: [{ text: sys }] },
               contents: [{ role: 'user', parts: [{ text: question }] }],
               generationConfig: { temperature: 0.3, maxOutputTokens: 320 }
             }, 12000);
-            const rawReply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+            const rawReply = res?.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
             const reply = sanitizeSlopOutput(rawReply, false) || 'Maaf, jawaban belum bisa dimuat. Coba ulangi sebentar lagi.';
             await sendTelegramMessage(env.TELEGRAM_BOT_TOKEN, chatId, escapeHtml(reply), getBackKeyboard());
           } catch {
@@ -1419,7 +1441,7 @@ export default {
             env.TELEGRAM_BOT_TOKEN,
             chatId,
             `Nominal belum terbaca. Contoh penulisan:\n<code>jajan momoyo 15rb</code>\n\nAtau langsung kirim <b>foto struk belanja</b>!`,
-            getMainInlineKeyboard(owner)
+            getMainInlineKeyboard()
           );
           return new Response('OK', { status: 200 });
         }
@@ -1487,7 +1509,8 @@ export default {
       return jsonResponse({ ok: false, error: 'Method tidak diizinkan. Gunakan GET atau POST.' }, 405);
     }
 
-    if (!env.GEMINI_API_KEY || env.GEMINI_API_KEY.trim().length < 10) {
+    const apiKey = env.GEMINI_API_KEY?.trim() || '';
+    if (apiKey.length < 10) {
       return jsonResponse({ ok: false, error: 'GEMINI_API_KEY belum diset di Cloudflare Secrets.' }, 500);
     }
 
@@ -1577,8 +1600,6 @@ export default {
       contents.push({ role: 'user', parts: userParts });
     }
 
-    const endpoint = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
-
     const generationConfig = isReceiptScan
       ? {
           temperature: 0.05,
@@ -1597,18 +1618,17 @@ export default {
     };
 
     try {
-      let { upstream, data } = await callGemini(endpoint, requestBody, 15000);
+      const res = await callGeminiWithFallback(model, apiKey, requestBody, 15000);
+      const upstream = res?.upstream;
+      const data = res?.data || {};
+      const modelUsed = res?.modelUsed || model;
 
-      if (!upstream.ok && upstream.status === 400 && isReceiptScan && requestBody.generationConfig.responseMimeType) {
-        delete requestBody.generationConfig.responseMimeType;
-        ({ upstream, data } = await callGemini(endpoint, requestBody, 15000));
-      }
-
-      if (!upstream.ok) {
-        const errMsg = data?.error?.message || `Gemini API error (HTTP ${upstream.status})`;
+      if (!upstream || !upstream.ok) {
+        const statusCode = upstream?.status || 502;
+        const errMsg = data?.error?.message || `Gemini API error (HTTP ${statusCode})`;
         return jsonResponse(
-          { ok: false, error: errMsg, status: upstream.status, model },
-          upstream.status === 429 ? 429 : 502
+          { ok: false, error: errMsg, status: statusCode, model: modelUsed },
+          statusCode === 429 ? 429 : 502
         );
       }
 
@@ -1620,10 +1640,10 @@ export default {
       const reply = sanitizeSlopOutput(rawReply, isReceiptScan);
 
       if (!reply) {
-        return jsonResponse({ ok: false, error: 'Respons Gemini kosong atau diblokir filter keamanan.' }, 502);
+        return jsonResponse({ ok: false, error: 'Respons Gemini kosong atau diblokir filter keamanan.', model: modelUsed }, 502);
       }
 
-      return jsonResponse({ ok: true, reply, model, timestamp: new Date().toISOString() });
+      return jsonResponse({ ok: true, reply, model: modelUsed, timestamp: new Date().toISOString() });
     } catch (err) {
       const isTimeout = err?.name === 'AbortError';
       return jsonResponse(
@@ -1631,7 +1651,7 @@ export default {
           ok: false,
           error: isTimeout
             ? 'Koneksi ke Gemini AI timeout (lebih dari 15 detik).'
-            : 'Gagal menghubungi Gemini API.'
+            : `Gagal menghubungi Gemini API: ${err?.message || 'network error'}`
         },
         isTimeout ? 504 : 502
       );
