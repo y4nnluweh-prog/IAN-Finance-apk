@@ -168,14 +168,11 @@
     let chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
     if (!chatId) {
       try {
-        const q = new URLSearchParams(window.location.search || '');
-        const h = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
-        const bridgeId = (window.AndroidInterface?.getTelegramChatId?.() || window.IANNative?.getChatId?.() || '').toString().trim();
-        const foundId = (q.get('tg_chat_id') || q.get('chat_id') || h.get('tg_chat_id') || h.get('chat_id') || bridgeId || '').trim();
-        if (/^-?\d{5,20}$/.test(foundId)) {
-          localStorage.setItem(TG_CHAT_KEY, foundId);
-          chatId = foundId;
-        }
+        const qp = new URLSearchParams(window.location.search || '');
+        const hp = new URLSearchParams((window.location.hash || '').replace(/^#\??/, ''));
+        const bridgeId = window.AndroidInterface?.getTelegramChatId?.() || window.IANNative?.getTelegramChatId?.() || '';
+        chatId = String(qp.get('tg_chat_id') || qp.get('chat_id') || hp.get('tg_chat_id') || hp.get('chat_id') || bridgeId || '').trim();
+        if (chatId) localStorage.setItem(TG_CHAT_KEY, chatId);
       } catch (_) {}
     }
     if (!chatId) {
@@ -185,7 +182,7 @@
     }
 
     try {
-      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}&_t=${Date.now()}`, {
+      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, {
         method: 'GET',
         cache: 'no-store'
       });
@@ -258,7 +255,11 @@
           statusEl.textContent = `Berhasil menyinkronkan ${addedCount} transaksi baru!`;
         }
         // Refresh tampilan aktif otomatis (Dashboard/Transaksi) agar angka pemasukan, pengeluaran, grafik & transaksi terbaru langsung terupdate
-        if (['dashboard', 'transactions', 'accounts', 'budgets', 'calendar', 'reports'].includes(currentPage)) {
+        if (currentPage === 'dashboard') {
+          renderDashboard().catch(() => {});
+        } else if (currentPage === 'transactions') {
+          renderTransactions().catch(() => {});
+        } else if (['accounts', 'budgets', 'calendar', 'reports'].includes(currentPage)) {
           navigate(currentPage);
         }
       } else if (!silent && statusEl) {
@@ -2482,28 +2483,16 @@
     refreshNotifications(false).catch(() => {});
     ensureTelegramFloatingButton();
     syncTelegramTransactions(true).catch(() => {});
-    // Fast auto-sync Telegram (2.5s when visible + instant burst on focus/visibility/online/pageshow)
-    const runFastTgSync = () => {
-      if (window.__ianTgSyncInFlight) return;
-      if (document.visibilityState !== 'visible') return;
-      const appEl = document.getElementById('app');
-      if (!appEl || appEl.classList.contains('hidden')) return;
-      window.__ianTgSyncInFlight = true;
-      syncTelegramTransactions(true)
-        .catch(() => {})
-        .finally(() => { window.__ianTgSyncInFlight = false; });
-    };
-    if (!window.__ianTgFastListenersBound) {
-      window.__ianTgFastListenersBound = true;
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') runFastTgSync();
-      });
-      window.addEventListener('focus', runFastTgSync);
-      window.addEventListener('pageshow', runFastTgSync);
-      window.addEventListener('online', runFastTgSync);
-    }
+    // Auto-sync cepat 300ms saat tab aktif agar transaksi Telegram masuk tanpa refresh
     if (!window.__ianTgPollTimer) {
-      window.__ianTgPollTimer = setInterval(runFastTgSync, 2500);
+      let tgSyncBusy = false;
+      window.__ianTgPollTimer = setInterval(() => {
+        if (tgSyncBusy) return;
+        if (document.visibilityState === 'visible' && !document.getElementById('app')?.classList.contains('hidden')) {
+          tgSyncBusy = true;
+          syncTelegramTransactions(true).finally(() => { tgSyncBusy = false; });
+        }
+      }, 300);
     }
   }
 
@@ -3873,9 +3862,6 @@
 
   async function renderTelegramChat() {
     injectTelegramChatStyles();
-    if (!IS_DEMO_MODE) {
-      syncTelegramTransactions(true).catch(() => {});
-    }
     const el = document.getElementById('page-content');
     const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
     let history = loadTelegramChatHistory();
