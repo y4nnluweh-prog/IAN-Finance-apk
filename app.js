@@ -5014,3 +5014,118 @@
     }
   }, 60000);
 })();
+
+
+/* === Resilient PIN Keypad & Dots Fallback (Non-Destructive) === */
+(function () {
+  if (window.__ianPinResilientBound) return;
+  window.__ianPinResilientBound = true;
+
+  function syncDotsFromDom(count) {
+    const dots = document.querySelectorAll('#pin-dots .pin-dot');
+    dots.forEach((d, i) => {
+      const filled = i < count;
+      d.classList.toggle('filled', filled);
+      d.style.background = filled ? 'var(--accent, #292929)' : '';
+      d.style.transform = filled ? 'scale(1.12)' : '';
+    });
+  }
+
+  function installFallbackKeypad() {
+    const screen = document.getElementById('pin-screen');
+    const keypad = document.getElementById('pin-keypad');
+    if (!screen || !keypad || keypad.dataset.ianFallbackReady === '1') return;
+    keypad.dataset.ianFallbackReady = '1';
+
+    let buf = '';
+    let lastTs = 0;
+
+    function onKey(raw) {
+      const now = Date.now();
+      if (now - lastTs < 110) return;
+      lastTs = now;
+
+      const errEl = document.getElementById('pin-error');
+      if (raw === 'clear') {
+        buf = '';
+        syncDotsFromDom(0);
+        if (errEl) errEl.textContent = '';
+        return;
+      }
+      if (raw === 'back') {
+        buf = buf.slice(0, -1);
+        syncDotsFromDom(buf.length);
+        return;
+      }
+      if (!/^\d$/.test(raw)) return;
+      if (buf.length >= 6) buf = '';
+      buf += raw;
+      syncDotsFromDom(buf.length);
+
+      // If app.js already handled it (dots filled via app.js), keep in sync;
+      // if 6 digits reached and still on pin-screen after 250ms, try SEC.verifyPin / SEC.setPin
+      if (buf.length === 6) {
+        const candidate = buf;
+        buf = '';
+        setTimeout(async () => {
+          const stillVisible = screen && !screen.classList.contains('hidden');
+          if (!stillVisible) {
+            syncDotsFromDom(0);
+            return;
+          }
+          const dotsFilled = document.querySelectorAll('#pin-dots .pin-dot.filled').length;
+          if (dotsFilled === 0 && window.SEC) {
+            try {
+              const init = await window.SEC.isPinInitialized();
+              if (!init && typeof window.SEC.setPin === 'function') {
+                await window.SEC.setPin(candidate);
+                screen.classList.add('hidden');
+                const appEl = document.getElementById('app');
+                if (appEl) appEl.classList.remove('hidden');
+                syncDotsFromDom(0);
+                return;
+              }
+              if (typeof window.SEC.verifyPin === 'function') {
+                const res = await window.SEC.verifyPin(candidate);
+                if (res && res.ok) {
+                  screen.classList.add('hidden');
+                  const appEl = document.getElementById('app');
+                  if (appEl) appEl.classList.remove('hidden');
+                  syncDotsFromDom(0);
+                } else if (errEl) {
+                  errEl.textContent = (res && res.error) || 'PIN salah.';
+                  syncDotsFromDom(0);
+                }
+              }
+            } catch (_) {
+              syncDotsFromDom(0);
+            }
+          }
+        }, 250);
+      }
+    }
+
+    const handler = (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+      if (!btn || !keypad.contains(btn)) return;
+      const k = (btn.dataset.key || btn.dataset.num || btn.dataset.val || '').trim();
+      const txt = (btn.textContent || '').trim().toLowerCase();
+      let key = k;
+      if (!key) {
+        if (/^[0-9]$/.test(txt)) key = txt;
+        else if (txt === 'hapus' || txt === 'clear') key = 'clear';
+        else key = 'back';
+      }
+      onKey(key);
+    };
+
+    keypad.addEventListener('click', handler, true);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', installFallbackKeypad);
+  } else {
+    installFallbackKeypad();
+  }
+  window.addEventListener('load', installFallbackKeypad);
+})();
