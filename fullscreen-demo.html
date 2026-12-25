@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#C8E6C9" />
+  <title>IAN Finance — Fullscreen Demo</title>
+
+  <!-- Penanda halaman demo harus tersedia sebelum app.js dan modul keamanan dimuat. -->
+  <script>
+    (function () {
+      'use strict';
+      var pathname = window.location.pathname || '';
+      var isFullscreenDemo = /(?:^|\/)fullscreen-demo\.html$/i.test(pathname);
+      if (isFullscreenDemo) {
+        window.IS_FULLSCREEN_DEMO = true;
+        window.IS_DEMO_MODE = true;
+        window.__IAN_IS_FULLSCREEN_DEMO = true;
+        window.__IAN_DEFERRED_PROMPT = null;
+        document.documentElement.setAttribute('data-demo-mode', 'fullscreen');
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=6" />
+
+  <!-- Library opsional untuk PDF & Grafik (memiliki fallback jika offline) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    /* Warna khusus tombol Hapus & Backspace di keypad PIN agar kontras dengan angka */
+    #pin-keypad button[data-key="clear"] {
+      background: #FFF0B3 !important;
+      color: #292929 !important;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    #pin-keypad button[data-key="back"] {
+      background: #FFD6E0 !important;
+      color: #292929 !important;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    #pin-keypad button[data-key="clear"]:active,
+    #pin-keypad button[data-key="back"]:active {
+      filter: brightness(0.95);
+    }
+
+    .bio-divider {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 12px 0 10px;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted, #666666);
+      letter-spacing: 0.4px;
+    }
+    .bio-divider::before,
+    .bio-divider::after {
+      content: "";
+      flex: 1;
+      height: 1.5px;
+      background: rgba(0, 0, 0, 0.14);
+    }
+    [data-theme="dark"] .bio-divider::before,
+    [data-theme="dark"] .bio-divider::after {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .btn-bio-pin {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 14px;
+      font-size: 13.5px;
+      font-weight: 800;
+      border-radius: 12px;
+      border: 2.5px solid #292929;
+      background: #DCD4FF;
+      color: #292929;
+      box-shadow: 2px 2px 0 #292929;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+    .btn-bio-pin:active {
+      transform: translate(2px, 2px);
+      box-shadow: none;
+    }
+    .bio-profile-card {
+      background: var(--surface, #FFFFFF);
+      border: 2.5px solid #292929;
+      border-radius: 16px;
+      box-shadow: 4px 4px 0 #292929;
+      padding: 14px;
+      margin: 14px 0;
+    }
+    .bio-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 999px;
+      border: 2px solid #292929;
+      color: #292929;
+    }
+    .bio-badge.on { background: #C8E6C9; }
+    .bio-badge.off { background: #FFF0B3; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+  <!-- PIN LOCK SCREEN -->
+  <div id="pin-screen" class="pin-overlay">
+    <div class="pin-card">
+      <div class="brand" style="justify-content:center; margin-bottom:14px;">
+        <img src="./logo.webp" alt="IAN Finance" class="brand-logo" />
+        <div style="text-align:left;">
+          <h1>IAN Finance</h1>
+          <small>Smart Personal Finance</small>
+        </div>
+      </div>
+      <h2 id="pin-title" style="margin:6px 0 4px; font-size:17px;">Masukkan PIN</h2>
+      <p id="pin-subtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">Masukkan 6 digit PIN untuk membuka IAN Finance</p>
+
+      <div class="pin-dots" id="pin-dots">
+        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+      </div>
+
+      <div id="pin-error" style="min-height:18px; font-size:12px; font-weight:700; color:var(--expense);"></div>
+
+      <div class="keypad" id="pin-keypad">
+        <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button>
+        <button type="button" data-key="clear">Hapus</button>
+        <button type="button" data-key="0">0</button>
+        <button type="button" data-key="back">⌫</button>
+      </div>
+
+      <!-- Tombol Sidik Jari (otomatis muncul jika sudah ditambahkan di Profil) -->
+      <div id="pin-bio-wrap" class="hidden">
+        <div class="bio-divider">ATAU</div>
+        <button type="button" id="btn-bio-login" class="btn-bio-pin">
+          <span aria-hidden="true">👆</span>
+          <span>Masuk dengan Sidik Jari</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="app" class="app-shell hidden">
+    <!-- Sidebar Desktop/Tablet & Navigation Drawer Mobile -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="./logo.webp" alt="IAN Finance" class="brand-logo" />
+        <div>
+          <h1>IAN Finance</h1>
+          <small>Smart Assistant</small>
+        </div>
+      </div>
+      <nav id="sidebar-nav">
+        <button type="button" class="nav-btn active" data-page="dashboard">🏠 Dashboard</button>
+        <button type="button" class="nav-btn" data-page="transactions">💸 Transaksi</button>
+        <button type="button" class="nav-btn" data-page="accounts">👛 Akun & Dompet</button>
+        <button type="button" class="nav-btn" data-page="installments">📅 Cicilan</button>
+        <button type="button" class="nav-btn" data-page="vehicles">🛵 Kendaraan & Servis</button>
+        <button type="button" class="nav-btn" data-page="savings">🎯 Tabungan</button>
+        <button type="button" class="nav-btn" data-page="debts">🤝 Utang & Piutang</button>
+        <button type="button" class="nav-btn" data-page="budgets">📊 Anggaran</button>
+        <button type="button" class="nav-btn" data-page="calendar">🗓️ Kalender</button>
+        <button type="button" class="nav-btn" data-page="ai">🤖 Asisten AI</button>
+        <button type="button" class="nav-btn" data-page="reports">📄 Laporan PDF</button>
+        <button type="button" class="nav-btn" data-page="settings">👤 Profil</button>
+      </nav>
+      <div style="margin-top:auto; padding-top:12px;">
+        <button type="button" class="btn btn-warn" style="width:100%;" id="btn-lock-now">🔒 Kunci Aplikasi</button>
+      </div>
+    </aside>
+    <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <header class="topbar">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="btn btn-sm hamburger-btn" id="btn-menu-drawer" aria-label="Buka Menu">☰</button>
+          <h2 class="topbar-title" id="page-title">Dashboard</h2>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-sm" id="btn-toggle-theme" title="Ganti Tema">🌗 Tema</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-quick-tx">+ Transaksi</button>
+        </div>
+      </header>
+      <main class="content" id="page-content"></main>
+    </div>
+
+    <!-- Bottom Navigation Mobile -->
+    <nav class="bottom-nav" id="bottom-nav">
+      <button type="button" class="active" data-page="dashboard">🏠<span>Beranda</span></button>
+      <button type="button" data-page="transactions">💸<span>Transaksi</span></button>
+      <button type="button" data-page="accounts">👛<span>Akun</span></button>
+      <button type="button" data-page="ai">🤖<span>AI</span></button>
+      <button type="button" data-page="settings">👤<span>Profil</span></button>
+    </nav>
+  </div>
+
+  <!-- MODAL CONTAINER -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal" id="modal-body"></div>
+  </div>
+
+  <script src="./utils.js"></script>
+  <script src="./db.js"></script>
+  <script src="./security.js"></script>
+  <script src="./ai.js"></script>
+  <script src="./pdf.js"></script>
+  <script src="./app.js"></script>
+
+  <!-- PLUG-IN MANDIRI SIDIK JARI (WEBAUTHN) UNTUK PROFIL & LAYAR PIN -->
+  <script>
+  (function () {
+    'use strict';
+    const BIO_KEY = 'ian_bio_cred_id';
+
+    const bufToB64 = (buf) =>
+      btoa(String.fromCharCode(...new Uint8Array(buf)))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    const b64ToBuf = (b64) => {
+      const bin = atob(b64.replace(/-/g, '+').replace(/_/g, '/'));
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    };
+
+    async function isBioSupported() {
+      if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) return false;
+      try {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      } catch {
+        return false;
+      }
+    }
+
+    async function refreshPinBioButton() {
+      const wrap = document.getElementById('pin-bio-wrap');
+      if (!wrap) return;
+      const supported = await isBioSupported();
+      const hasCred = !!localStorage.getItem(BIO_KEY);
+      wrap.classList.toggle('hidden', !(supported && hasCred));
+    }
+
+    function unlockToDashboard() {
+      const pinScreen = document.getElementById('pin-screen');
+      const appShell = document.getElementById('app');
+      const pinErr = document.getElementById('pin-error');
+      if (pinErr) pinErr.textContent = '';
+      if (pinScreen) pinScreen.classList.add('hidden');
+      if (appShell) appShell.classList.remove('hidden');
+
+      const dashBtn = document.querySelector('#sidebar-nav [data-page="dashboard"], #bottom-nav [data-page="dashboard"]');
+      if (dashBtn) dashBtn.click();
+    }
+
+    async function loginWithBio() {
+      const errEl = document.getElementById('pin-error');
+      if (errEl) errEl.textContent = '';
+      const credId = localStorage.getItem(BIO_KEY);
+      if (!credId) {
+        if (errEl) errEl.textContent = 'Sidik jari belum ditambahkan di Profil.';
+        return;
+      }
+      try {
+        const assertion = await navigator.credentials.get({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            allowCredentials: [{ id: b64ToBuf(credId), type: 'public-key', transports: ['internal'] }],
+            userVerification: 'required',
+            timeout: 60000
+          }
+        });
+        if (assertion) unlockToDashboard();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err && err.name === 'NotAllowedError'
+            ? 'Scan sidik jari dibatalkan.'
+            : 'Gagal verifikasi sidik jari. Gunakan PIN.';
+        }
+      }
+    }
+
+    async function registerBio(statusEl) {
+      const supported = await isBioSupported();
+      if (!supported) {
+        if (statusEl) statusEl.textContent = 'Perangkat/browser ini tidak mendukung sidik jari (wajib HTTPS & sensor aktif).';
+        return;
+      }
+      try {
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge: crypto.getRandomValues(new Uint8Array(32)),
+            rp: { name: 'IAN Finance', id: location.hostname || 'localhost' },
+            user: {
+              id: crypto.getRandomValues(new Uint8Array(16)),
+              name: 'ian-finance-user',
+              displayName: 'Pengguna IAN Finance'
+            },
+            pubKeyCredParams: [
+              { alg: -7, type: 'public-key' },
+              { alg: -257, type: 'public-key' }
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required',
+              residentKey: 'preferred'
+            },
+            timeout: 60000
+          }
+        });
+        if (cred && cred.rawId) {
+          localStorage.setItem(BIO_KEY, bufToB64(cred.rawId));
+          await refreshPinBioButton();
+          renderBioProfileCard();
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = err && err.name === 'NotAllowedError'
+            ? 'Pendaftaran sidik jari dibatalkan.'
+            : 'Gagal menambahkan sidik jari: ' + (err?.message || 'tidak didukung.');
+        }
+      }
+    }
+
+    async function removeBio() {
+      localStorage.removeItem(BIO_KEY);
+      await refreshPinBioButton();
+      renderBioProfileCard();
+    }
+
+    async function renderBioProfileCard() {
+      const content = document.getElementById('page-content');
+      if (!content) return;
+      const hasPinSection = /Ganti PIN Keamanan/i.test(content.textContent || '');
+      if (!hasPinSection) return;
+
+      let card = document.getElementById('ian-bio-profile-card');
+      const supported = await isBioSupported();
+      const active = !!localStorage.getItem(BIO_KEY);
+
+      if (!card) {
+        card = document.createElement('section');
+        card.id = 'ian-bio-profile-card';
+        card.className = 'bio-profile-card';
+
+        const targetHeading = Array.from(content.querySelectorAll('h2, h3, h4, .card-title'))
+          .find(el => /Ganti PIN Keamanan/i.test(el.textContent || ''));
+        const pinCard = targetHeading ? targetHeading.closest('section, .card, div') : null;
+        if (pinCard && pinCard.parentElement) {
+          pinCard.parentElement.insertBefore(card, pinCard);
+        } else {
+          content.appendChild(card);
+        }
+      }
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <h3 style="margin:0;font-size:15.5px;font-weight:800;">👆 Keamanan Sidik Jari</h3>
+          <span class="bio-badge ${active ? 'on' : 'off'}">${active ? 'Aktif' : 'Belum Aktif'}</span>
+        </div>
+        <p id="ian-bio-status" style="margin:0 0 10px;font-size:12.5px;color:var(--text-muted,#666);">
+          ${!supported
+            ? 'Perangkat/browser ini belum mendukung login sidik jari (pastikan dibuka lewat HTTPS di HP/laptop dengan sensor sidik jari).'
+            : active
+              ? 'Sidik jari aktif. Tombol Masuk dengan Sidik Jari otomatis tampil di halaman Masukkan PIN.'
+              : 'Tambahkan sidik jari agar bisa langsung masuk ke Dashboard dari halaman PIN.'}
+        </p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${active
+            ? '<button type="button" id="btn-bio-remove" class="btn btn-sm" style="background:#F08080;color:#292929;border:2px solid #292929;font-weight:800;">Hapus Sidik Jari</button>'
+            : `<button type="button" id="btn-bio-add" class="btn btn-bio-pin" ${supported ? '' : 'disabled style="opacity:.6;cursor:not-allowed;"'}>👆 Tambah Sidik Jari</button>`}
+        </div>
+      `;
+
+      const statusEl = document.getElementById('ian-bio-status');
+      const addBtn = document.getElementById('btn-bio-add');
+      const remBtn = document.getElementById('btn-bio-remove');
+      if (addBtn) addBtn.onclick = () => registerBio(statusEl);
+      if (remBtn) remBtn.onclick = () => removeBio();
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const loginBtn = document.getElementById('btn-bio-login');
+      if (loginBtn) loginBtn.addEventListener('click', loginWithBio);
+
+      const lockBtn = document.getElementById('btn-lock-now');
+      if (lockBtn) lockBtn.addEventListener('click', () => setTimeout(refreshPinBioButton, 80));
+
+      refreshPinBioButton();
+
+      const content = document.getElementById('page-content');
+      if (content) {
+        const obs = new MutationObserver(() => { renderBioProfileCard(); });
+        obs.observe(content, { childList: true });
+      }
+    });
+  })();
+  </script>
+</body>
+</html>
