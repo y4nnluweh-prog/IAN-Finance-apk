@@ -24,16 +24,6 @@
       e.preventDefault();
       window.__IAN_DEFERRED_PROMPT = e;
     });
-    (function () {
-      try {
-        var q = new URLSearchParams(window.location.search || '');
-        var h = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
-        var cid = (q.get('tg_chat_id') || q.get('chat_id') || h.get('tg_chat_id') || h.get('chat_id') || '').trim();
-        if (/^-?\d{5,20}$/.test(cid)) {
-          localStorage.setItem('ian_tg_chat_id', cid);
-        }
-      } catch (_) {}
-    })();
   </script>
 
   <!-- Library opsional untuk PDF & Grafik (memiliki fallback jika offline) -->
@@ -232,6 +222,16 @@
   <script src="./security.js"></script>
   <script src="./ai.js"></script>
   <script src="./pdf.js"></script>
+    <script>
+    (function () {
+      try {
+        const q = new URLSearchParams(window.location.search || '');
+        const h = new URLSearchParams((window.location.hash || '').replace(/^#\??/, ''));
+        const cid = (q.get('tg_chat_id') || q.get('chat_id') || h.get('tg_chat_id') || h.get('chat_id') || '').trim();
+        if (cid) localStorage.setItem('ian_tg_chat_id', cid);
+      } catch (_) {}
+    })();
+  </script>
   <script src="./app.js"></script>
 </body>
 </html>
