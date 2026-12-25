@@ -165,7 +165,19 @@
       if (!silent && statusEl) statusEl.textContent = 'Sync Telegram dinonaktifkan di Mode Demo.';
       return 0;
     }
-    const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+    let chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
+    if (!chatId) {
+      try {
+        const q = new URLSearchParams(window.location.search || '');
+        const h = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+        const bridgeId = (window.AndroidInterface?.getTelegramChatId?.() || window.IANNative?.getChatId?.() || '').toString().trim();
+        const foundId = (q.get('tg_chat_id') || q.get('chat_id') || h.get('tg_chat_id') || h.get('chat_id') || bridgeId || '').trim();
+        if (/^-?\d{5,20}$/.test(foundId)) {
+          localStorage.setItem(TG_CHAT_KEY, foundId);
+          chatId = foundId;
+        }
+      } catch (_) {}
+    }
     if (!chatId) {
       if (!silent && statusEl) statusEl.textContent = 'Masukkan kode aktivasi telegram terlebih dahulu.';
       updateTelegramStatusBadge();
@@ -173,7 +185,7 @@
     }
 
     try {
-      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}`, {
+      const res = await fetch(`${TG_SYNC_BASE}?chat_id=${encodeURIComponent(chatId)}&_t=${Date.now()}`, {
         method: 'GET',
         cache: 'no-store'
       });
@@ -2470,13 +2482,28 @@
     refreshNotifications(false).catch(() => {});
     ensureTelegramFloatingButton();
     syncTelegramTransactions(true).catch(() => {});
-    // Auto-poll ringan setiap 30 detik saat tab aktif agar transaksi Telegram langsung masuk
+    // Fast auto-sync Telegram (2.5s when visible + instant burst on focus/visibility/online/pageshow)
+    const runFastTgSync = () => {
+      if (window.__ianTgSyncInFlight) return;
+      if (document.visibilityState !== 'visible') return;
+      const appEl = document.getElementById('app');
+      if (!appEl || appEl.classList.contains('hidden')) return;
+      window.__ianTgSyncInFlight = true;
+      syncTelegramTransactions(true)
+        .catch(() => {})
+        .finally(() => { window.__ianTgSyncInFlight = false; });
+    };
+    if (!window.__ianTgFastListenersBound) {
+      window.__ianTgFastListenersBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') runFastTgSync();
+      });
+      window.addEventListener('focus', runFastTgSync);
+      window.addEventListener('pageshow', runFastTgSync);
+      window.addEventListener('online', runFastTgSync);
+    }
     if (!window.__ianTgPollTimer) {
-      window.__ianTgPollTimer = setInterval(() => {
-        if (document.visibilityState === 'visible' && !document.getElementById('app')?.classList.contains('hidden')) {
-          syncTelegramTransactions(true).catch(() => {});
-        }
-      }, 30000);
+      window.__ianTgPollTimer = setInterval(runFastTgSync, 2500);
     }
   }
 
@@ -3846,6 +3873,9 @@
 
   async function renderTelegramChat() {
     injectTelegramChatStyles();
+    if (!IS_DEMO_MODE) {
+      syncTelegramTransactions(true).catch(() => {});
+    }
     const el = document.getElementById('page-content');
     const chatId = (localStorage.getItem(TG_CHAT_KEY) || '').trim();
     let history = loadTelegramChatHistory();
