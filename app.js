@@ -2399,7 +2399,14 @@
       : 'Masukkan 6 digit PIN untuk membuka IAN Finance';
     document.getElementById('pin-error').textContent = '';
     updatePinDots();
-    document.getElementById('pin-screen').classList.remove('hidden');
+    const pinScreenEl = document.getElementById('pin-screen');
+    if (pinScreenEl) {
+      pinScreenEl.classList.remove('hidden');
+      pinScreenEl.style.pointerEvents = 'auto';
+      pinScreenEl.style.zIndex = '9999';
+    }
+    const pinKeypadEl = document.getElementById('pin-keypad');
+    if (pinKeypadEl) pinKeypadEl.style.pointerEvents = 'auto';
     document.getElementById('app').classList.add('hidden');
     stopDashboardClock();
     syncScanDockVisibility();
@@ -2499,10 +2506,16 @@
   /* ==================== GLOBAL EVENTS ==================== */
   function bindGlobalEvents() {
     const pinKeypad = document.getElementById('pin-keypad');
-    if (pinKeypad) {
-      pinKeypad.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
+    if (pinKeypad && !pinKeypad.dataset.pinBound) {
+      pinKeypad.dataset.pinBound = '1';
+      let lastPinInputAt = 0;
+      const triggerPinButton = (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!btn || !pinKeypad.contains(btn)) return;
+        const now = Date.now();
+        if (now - lastPinInputAt < 120) return;
+        lastPinInputAt = now;
+        if (e.cancelable) e.preventDefault();
         const rawKey = (btn.dataset.key || btn.dataset.num || btn.dataset.val || '').trim();
         const txt = (btn.textContent || '').trim().toLowerCase();
         let key = rawKey;
@@ -2512,6 +2525,15 @@
           else key = 'back';
         }
         handlePinKey(key);
+      };
+      pinKeypad.addEventListener('pointerup', triggerPinButton);
+      pinKeypad.addEventListener('click', triggerPinButton);
+      document.addEventListener('keydown', (e) => {
+        const pinScreen = document.getElementById('pin-screen');
+        if (!pinScreen || pinScreen.classList.contains('hidden')) return;
+        if (/^[0-9]$/.test(e.key)) { e.preventDefault(); handlePinKey(e.key); }
+        else if (e.key === 'Backspace') { e.preventDefault(); handlePinKey('back'); }
+        else if (e.key === 'Escape' || e.key === 'Delete') { e.preventDefault(); handlePinKey('clear'); }
       });
     }
 
