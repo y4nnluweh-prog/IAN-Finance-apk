@@ -5,6 +5,16 @@
   const AI = window.IAN_AI;
   const PDF = window.IAN_PDF;
 
+  function convertDDMMYYYYToISO(rawDate) {
+    const str = String(rawDate || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (dmy) {
+      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    }
+    return getTodayISO();
+  }
+
   /* ==================== SESSION PIN (STAY UNLOCKED SAAT REFRESH) ==================== */
   const SESSION_UNLOCK_KEY = 'ian_session_unlocked_v1';
   const SESSION_PAGE_KEY = 'ian_session_page_v1';
@@ -4061,10 +4071,10 @@
 
         const label = tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran';
         pushMsg('bot', `Tercatat sebagai ${label}:
-• Deskripsi: ${parsed.note}
-• Nominal: ${formatRp(tx.amount)}
-• Kategori: ${cat?.name || parsed.category}
-• Akun: ${defaultAcc.name}`);
+- Deskripsi: ${parsed.note}
+- Nominal: ${formatRp(tx.amount)}
+- Kategori: ${cat?.name || parsed.category}
+- Akun: ${defaultAcc.name}`);
       } catch (err) {
         pushMsg('bot', `Gagal menyimpan transaksi: ${err?.message || 'Terjadi kesalahan.'}`);
       }
@@ -4581,7 +4591,7 @@
           <h3 style="margin:0 0 10px;">Backend Gemini AI (Cloudflare Worker)</h3>
           <div class="field" style="margin-bottom:8px;">
             <label>URL Endpoint Worker</label>
-            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="https://nama-worker.workers.dev" />
+            <input id="set-ai-url" value="${escHtml(endpoint)}" placeholder="[https://nama-worker.workers.dev](https://nama-worker.workers.dev)" />
           </div>
           <div style="display:flex; gap:8px; margin-bottom:8px;">
             <button class="btn btn-primary btn-sm" id="btn-save-ai">Simpan</button>
